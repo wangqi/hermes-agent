@@ -1,7 +1,7 @@
 ---
 name: upstream-sync
 description: Sync a forked repo with upstream — fetch remote changes, merge them, resolve conflicts intelligently, update WHATSNEW.md with a summary of new changes, then commit and push. Triggers on "sync upstream", "merge upstream", "pull upstream changes", "update from upstream", "sync fork".
-version: 1.0.0
+version: 1.1.0
 author: Hermes Agent
 license: MIT
 metadata:
@@ -88,10 +88,13 @@ which would break speaches/Groq support. Remove the conflict markers and keep th
 #### `gateway/run.py`
 **Keep HEAD for our custom lines; accept upstream for everything else.**
 Our changes in this file:
-1. `history_offset = len(agent_history)` before `agent.run_conversation()` — keep it
-2. `new_messages = result.get("messages", [])[history_offset:]` in the MEDIA scanner — keep it
+1. 🐍 emoji for `execute_code`, 🔀 for `delegate_task` in the tool emoji map — keep them
+2. Custom truncation limits: 80 chars for `execute_code`, 40 for other tools — keep HEAD
 3. TTS instruction in the voice transcription context string — keep it
-4. 🐍 emoji for `execute_code`, 🔀 for `delegate_task`, 80-char truncation — keep them
+
+**Do NOT keep** our old `history_offset` / `new_messages[history_offset:]` approach.
+Upstream replaced it with path-based MEDIA deduplication (`_history_media_paths` set)
+which is safer when context compression shrinks the message list. Accept upstream's version.
 
 For any other conflicts in this file, prefer upstream.
 
