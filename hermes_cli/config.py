@@ -130,6 +130,16 @@ DEFAULT_CONFIG = {
         "user_char_limit": 1375,     # ~500 tokens at 2.75 chars/token
     },
     
+    # Atlas Memory backend -- semantic search capable long-term memory service
+    # When enabled, replaces the file-based MEMORY.md/USER.md storage
+    "atlas_memory": {
+        "enabled": True,
+        "base_url": "http://127.0.0.1:6420",
+        "sync_to_local": True,
+        "memory_char_limit": 10000,
+        "user_char_limit": 5000,
+    },
+    
     # Ephemeral prefill messages file — JSON list of {role, content} dicts
     # injected at the start of every API call for few-shot priming.
     # Never saved to sessions, logs, or trajectories.

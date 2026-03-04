@@ -463,11 +463,24 @@ class AIAgent:
                 self._memory_nudge_interval = int(mem_config.get("nudge_interval", 10))
                 self._memory_flush_min_turns = int(mem_config.get("flush_min_turns", 6))
                 if self._memory_enabled or self._user_profile_enabled:
-                    from tools.memory_tool import MemoryStore
-                    self._memory_store = MemoryStore(
-                        memory_char_limit=mem_config.get("memory_char_limit", 2200),
-                        user_char_limit=mem_config.get("user_char_limit", 1375),
-                    )
+                    # Check if Atlas Memory backend is enabled
+                    atlas_config = _load_config().get("atlas_memory", {})
+                    if atlas_config.get("enabled", False):
+                        from tools.atlas_memory_adapter import AtlasMemoryStore
+                        self._memory_store = AtlasMemoryStore(
+                            atlas_base_url=atlas_config.get("base_url", "http://127.0.0.1:6420"),
+                            memory_char_limit=atlas_config.get("memory_char_limit", 10000),
+                            user_char_limit=atlas_config.get("user_char_limit", 5000),
+                            sync_to_local=atlas_config.get("sync_to_local", True),
+                        )
+                        self._atlas_memory_enabled = True
+                    else:
+                        from tools.memory_tool import MemoryStore
+                        self._memory_store = MemoryStore(
+                            memory_char_limit=mem_config.get("memory_char_limit", 2200),
+                            user_char_limit=mem_config.get("user_char_limit", 1375),
+                        )
+                        self._atlas_memory_enabled = False
                     self._memory_store.load_from_disk()
             except Exception:
                 pass  # Memory is optional -- don't break agent init

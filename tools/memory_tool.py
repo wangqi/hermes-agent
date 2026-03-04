@@ -387,6 +387,8 @@ def memory_tool(
     target: str = "memory",
     content: str = None,
     old_text: str = None,
+    query: str = None,
+    top_k: int = 10,
     store: Optional[MemoryStore] = None,
 ) -> str:
     """
@@ -416,9 +418,20 @@ def memory_tool(
         if not old_text:
             return json.dumps({"success": False, "error": "old_text is required for 'remove' action."}, ensure_ascii=False)
         result = store.remove(target, old_text)
-
+    elif action == "search":
+        if not query:
+            return json.dumps({"success": False, "error": "query is required for 'search' action."}, ensure_ascii=False)
+        # Check if store has search capability (AtlasMemoryStore)
+        if hasattr(store, 'search'):
+            result = store.search(query, top_k=top_k, target=target)
+        else:
+            return json.dumps({
+                "success": False, 
+                "error": "Semantic search requires Atlas Memory backend. Current backend does not support search.",
+                "hint": "Enable atlas_memory in config to use semantic search."
+            }, ensure_ascii=False)
     else:
-        return json.dumps({"success": False, "error": f"Unknown action '{action}'. Use: add, replace, remove"}, ensure_ascii=False)
+        return json.dumps({"success": False, "error": f"Unknown action '{action}'. Use: add, replace, remove, search"}, ensure_ascii=False)
 
     return json.dumps(result, ensure_ascii=False)
 
@@ -459,7 +472,7 @@ MEMORY_SCHEMA = {
         "properties": {
             "action": {
                 "type": "string",
-                "enum": ["add", "replace", "remove"],
+                "enum": ["add", "replace", "remove", "search"],
                 "description": "The action to perform."
             },
             "target": {
@@ -493,6 +506,8 @@ registry.register(
         target=args.get("target", "memory"),
         content=args.get("content"),
         old_text=args.get("old_text"),
+        query=args.get("query"),
+        top_k=args.get("top_k", 10),
         store=kw.get("store")),
     check_fn=check_memory_requirements,
 )
