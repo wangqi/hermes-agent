@@ -1,6 +1,6 @@
 ---
 name: upstream-sync
-description: Sync a forked repo with upstream — fetch remote changes, merge them, resolve conflicts intelligently, update WHATSNEW.md with a summary of new changes, then commit and push. Triggers on "sync upstream", "merge upstream", "pull upstream changes", "update from upstream", "sync fork".
+description: Sync a forked repo with upstream — fetch remote changes, merge into main, resolve conflicts intelligently, write WHATSNEW.md summarizing what changed, commit everything, and push to the forked repo (origin). Triggers on "sync upstream", "merge upstream", "pull upstream changes", "update from upstream", "sync fork".
 version: 1.1.0
 author: Hermes Agent
 license: MIT
@@ -143,10 +143,10 @@ Group findings into these categories:
 
 ---
 
-## Step 6 — Update WHATSNEW.md
+## Step 6 — Draft the WHATSNEW.md content
 
-Overwrite (do not append to) `WHATSNEW.md` at the project root with a fresh document
-covering the newly merged changes. Use the template below.
+Analyse the merged commits and draft a summary document covering the newly merged changes.
+Use the template below. The actual write + commit happens in Step 7.
 
 Include only significant items — skip pure test additions, trivial docs, CI tweaks,
 and README badge updates unless they signal something meaningful.
@@ -202,24 +202,46 @@ If none were added, omit this section.>
 
 ---
 
-## Step 7 — Commit and push
+## Step 7 — Update WHATSNEW.md, commit everything, and push to fork
+
+### 7a — Write WHATSNEW.md
+
+Overwrite (do not append to) `WHATSNEW.md` at the project root with the summary from
+Step 6. Show the content to the user before committing.
+
+### 7b — Commit WHATSNEW.md
 
 ```bash
 git add WHATSNEW.md
 
+# If the skill file itself was updated during conflict resolution, stage it too
+git add skills/github/upstream-sync/SKILL.md 2>/dev/null || true
+
 git commit -m "docs: update WHATSNEW.md for upstream sync $(date +%Y-%m)"
+```
+
+### 7c — Push both commits to the forked repo (origin)
+
+```bash
+# Confirm we are pushing to the fork, not upstream
+git remote get-url origin   # should be github.com/wangqi/hermes-agent.git
 
 git push origin main
 ```
 
-Show the user the list of commits that were pushed and confirm success.
+### 7d — Confirm success
+
+Show the user:
+1. The commits pushed (`git log --oneline origin/main~3..origin/main`)
+2. A brief summary of what was merged
+3. Any action items from WHATSNEW.md that require manual steps (new config keys, new env vars, new extras to install)
 
 ---
 
 ## Guardrails
 
 - **Never force-push.** If push is rejected, report the error and ask the user.
-- **Never merge if on a branch other than main.** Confirm the branch first.
+- **Never merge if on a branch other than main.** Confirm the branch first (`git branch --show-current`).
 - **Always show the user the WHATSNEW.md content before committing** and ask for approval
   if any of the upstream changes look breaking or require user action.
 - **Do not resolve conflicts by simply choosing one side blindly** for files not listed
