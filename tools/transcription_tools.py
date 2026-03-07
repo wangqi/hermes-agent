@@ -27,7 +27,7 @@ import logging
 import os
 import yaml
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Dict, Any
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +45,8 @@ API_BASE_URLS = {
     "speaches": "http://localhost:8000/v1",
 }
 
+# Supported audio formats
+SUPPORTED_FORMATS = {".mp3", ".mp4", ".mpeg", ".mpga", ".m4a", ".wav", ".webm", ".ogg"}
 
 def _load_stt_config() -> dict:
     """Load STT configuration from config.yaml"""
@@ -54,14 +56,14 @@ def _load_stt_config() -> dict:
         "provider": "groq",
         "model": None,
     }
-    
+
     if not config_path.exists():
         return default_config
-    
+
     try:
         with open(config_path) as f:
             config = yaml.safe_load(f)
-        
+
         stt_config = config.get("stt", {})
         return {**default_config, **stt_config}
     except Exception as e:
@@ -123,11 +125,45 @@ def transcribe_audio(file_path: str, model: Optional[str] = None, provider: Opti
         }
 
     audio_path = Path(file_path)
-    if not audio_path.is_file():
+    
+    # Validate file exists
+    if not audio_path.exists():
         return {
             "success": False,
             "transcript": "",
             "error": f"Audio file not found: {file_path}",
+        }
+    
+    if not audio_path.is_file():
+        return {
+            "success": False,
+            "transcript": "",
+            "error": f"Path is not a file: {file_path}",
+        }
+    
+    # Validate file extension
+    if audio_path.suffix.lower() not in SUPPORTED_FORMATS:
+        return {
+            "success": False,
+            "transcript": "",
+            "error": f"Unsupported file format: {audio_path.suffix}. Supported formats: {', '.join(sorted(SUPPORTED_FORMATS))}",
+        }
+    
+    # Validate file size
+    try:
+        file_size = audio_path.stat().st_size
+        if file_size > MAX_FILE_SIZE:
+            return {
+                "success": False,
+                "transcript": "",
+                "error": f"File too large: {file_size / (1024*1024):.1f}MB (max {MAX_FILE_SIZE / (1024*1024)}MB)",
+            }
+    except OSError as e:
+        logger.error("Failed to get file size for %s: %s", file_path, e, exc_info=True)
+        return {
+            "success": False,
+            "transcript": "",
+            "error": f"Failed to access file: {e}",
         }
 
     # Determine model (parameter > config > provider default)
@@ -137,7 +173,7 @@ def transcribe_audio(file_path: str, model: Optional[str] = None, provider: Opti
     base_url = stt_config.get("base_url") or API_BASE_URLS.get(provider, "https://api.openai.com/v1")
 
     try:
-        from openai import OpenAI
+        from openai import OpenAI, APIError, APIConnectionError, APITimeoutError
 
         client = OpenAI(api_key=api_key, base_url=base_url)
 
@@ -163,5 +199,33 @@ def transcribe_audio(file_path: str, model: Optional[str] = None, provider: Opti
         return {
             "success": False,
             "transcript": "",
-            "error": str(e),
+            "error": f"Permission denied: {file_path}",
+        }
+    except APIConnectionError as e:
+        logger.error("API connection error during transcription: %s", e, exc_info=True)
+        return {
+            "success": False,
+            "transcript": "",
+            "error": f"Connection error: {e}",
+        }
+    except APITimeoutError as e:
+        logger.error("API timeout during transcription: %s", e, exc_info=True)
+        return {
+            "success": False,
+            "transcript": "",
+            "error": f"Request timeout: {e}",
+        }
+    except APIError as e:
+        logger.error("OpenAI API error during transcription: %s", e, exc_info=True)
+        return {
+            "success": False,
+            "transcript": "",
+            "error": f"API error: {e}",
+        }
+    except Exception as e:
+        logger.error("Unexpected error during transcription: %s", e, exc_info=True)
+        return {
+            "success": False,
+            "transcript": "",
+            "error": f"Transcription failed: {e}",
         }
