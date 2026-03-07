@@ -1,142 +1,96 @@
-# What's New — Upstream Merge (March 2026)
+# What's New — Upstream Merge (March 2026, batch 2)
 
-Summary of upstream changes from [NousResearch/Hermes-Agent](https://github.com/NousResearch/Hermes-Agent) merged into this fork.
+Changes merged from [NousResearch/Hermes-Agent](https://github.com/NousResearch/Hermes-Agent) — 161 commits since the previous sync.
 
 ---
 
-## 🔌 MCP (Model Context Protocol) Client Support
+## Bug Fixes — Daily Use
 
-Full MCP client integration — connect external MCP servers to expose additional tools to the agent.
+| Commit | Fix |
+|---|---|
+| `e9ab711` / `3220bb8` | **Context overrun crash fixed** — HTTP 400 context errors (local LLMs, Z.ai/GLM) now trigger compression instead of aborting. Adds "context size" and "context window" phrases; moves context check above the generic 4xx abort handler. Fixes the "exceeds the model's maximum context length" crash. |
+| `8311e89` | Preflight context compression + error handler ordering for model switches |
+| `c886333` | Smart context length probing: agent descends tier list (2M→1M→512K→…→32K), caches result per model in `~/.hermes/context_length_cache.yaml`, and parses error messages for exact limits. No more 128K blind fallback. |
+| `55c70f3` | Strip MarkdownV2 escape sequences from Telegram plaintext fallback |
+| `014a5b7` | Prevent duplicate gateway instances from running simultaneously |
+| `8ae4a6f` | Improve handling of empty responses after tool calls |
+| `f75b1d2` | `execute_code` and `delegate_task` now respect disabled toolsets |
+| `bc091eb` | Nous credential refresh on 401 error — retries after key remint |
+| `3221818` | Respect `OPENAI_BASE_URL` when resolving API key priority (fixes custom endpoint setups) |
+| `211b558` | Prevent data loss in skills sync when copy/update fails |
+| `4f56e31` | Track origin hashes in skills manifest to preserve user-modified skills across syncs |
+| `ab0f412` | Restore bundled skills accidentally removed in previous release |
+| `6f49416` | Include `history_offset` in error return path (gateway) |
 
-- Config via `~/.hermes/config.yaml` → `mcp:` section (see `docs/mcp.md`)
-- Supports HTTP transport, reconnection, and security hardening
-- `/reload-mcp` command in CLI/gateway reloads servers at runtime
-- Resources and prompts from MCP servers are surfaced to the agent
-- Parallel server discovery at startup
-- New tool: `tools/mcp_tool.py`
+---
 
-## 🏠 Home Assistant Integration
+## Security Fixes
 
-New `tools/homeassistant_tool.py` allows the agent to control Home Assistant directly.
+### Custom endpoint API key leak fixed (`94053d7`)
+When using a custom `OPENAI_BASE_URL`, `OPENROUTER_API_KEY` was being leaked into requests even when not relevant. Now only the correct key for the active provider is sent.
 
-- REST tools: get/set entity states, call services
-- WebSocket gateway: real-time event streaming
-- Entity ID validation and service domain blocklist for safety
-- Config: `~/.hermes/config.yaml` → `homeassistant:` section
-- New gateway platform: `gateway/platforms/homeassistant.py`
-- Install: `uv sync --extra homeassistant`
+### Config routing: API keys go to `.env` (`6055adb`)
+`hermes setup` now routes API keys and tokens to `.env` instead of `config.yaml`, keeping secrets out of config files.
 
-## 🧠 Honcho AI-Native Memory
+---
 
-Honcho provides cross-session user modeling as a complement to `USER.md`.
+## New Features
 
-- Auto-enabled when `HONCHO_API_KEY` is present in `.env`
-- Enriches agent context with inferred user preferences across sessions
-- New module: `honcho_integration/`
-- New tools: `tools/honcho_tools.py`
-- Install: `uv sync --extra honcho`
+### Z.ai / GLM, Kimi/Moonshot, MiniMax as first-class providers (`388dd47`, `e2821ef`)
+Z.ai (and GLM, the alias) is now a named provider in the inference registry. If you set `ZAI_API_KEY` in `.env`, you can use `provider: zai` directly instead of the manual `OPENAI_BASE_URL` workaround. Aliases: `glm`, `z-ai`, `zhipu`. Same for `kimi-coding` and `minimax`.
 
-## 🔐 Security Fixes
+**Action:** You can optionally switch from the current manual `OPENAI_BASE_URL` config to the native provider. Current setup still works — no change required.
 
-Several important security patches applied:
+### `/insights` command — usage analytics and cost estimation (`b52b37a`)
+New `/insights` command shows per-model token usage and cost estimates across sessions. GLM/Kimi/MiniMax are listed as zero-cost in the pricing table.
 
-- **Prompt injection**: Multi-word bypass fixed in `skills_guard` (8 patterns patched, e.g. "ignore ALL prior instructions" now caught)
-- **Path traversal**: `skill_view` now uses `Path.is_relative_to()` for boundary check
-- **Shell injection**: `bg_command` uses `shlex` to safely quote commands (fixes unquoted user input)
-- **Document processing**: Path traversal, size bypass, and prompt injection patched
-- **`re.DOTALL`**: Added to dangerous command detection to prevent multiline bypass
-- **`None` content**: Handled across codebase to prevent crashes (fixes #276)
+### Local browser backend — zero-cost headless Chromium (`d29249b`)
+New `local-browser` terminal backend uses `agent-browser` (headless Chromium) for web automation without a cloud sandbox. Zero cost. Requires `agent-browser` installed.
 
-## 📡 Gateway Improvements
+### Platform-conditional skill loading + Apple/macOS skills (`f668e9f`)
+Skills can now declare platform requirements. New macOS-specific skills (using `osascript`, `shortcuts`, `pbcopy`, etc.) activate automatically on macOS.
 
-- **MEDIA deduplication** (replaces our `history_offset` fix): Path-based deduplication against `_history_media_paths` — safe even when context compression shrinks the message list (fixes #160)
-- **`/retry`, `/undo`, `/compress`, `/reset` commands**: Now properly persist transcript changes (fixes #210)
-- **`/compress` and `/usage` commands**: Available in both CLI and gateway
-- **Subagent visibility**: Gateway now exposes subagent tool calls and `<think>` blocks to users (fixes #169)
-- **Session search**: Current session excluded from `session_search` results
-- **WhatsApp DM fix**: `_quick_key` now matches `_generate_session_key` for correct session routing
-- **Discord channel topic**: Included in session context
-- **User allowlist**: Access control configuration in gateway setup
-- **Interactive setup wizard**: Guided setup for Telegram, Discord, Slack, WhatsApp
+### Clipboard image paste in CLI (`399562a`, `e93b4d1`)
+Paste images from clipboard into the chat with Cmd+V (macOS) or Alt+V. Images are sent as multimodal context to the model.
 
-## 🛠️ CLI Improvements
+### `hermes skills browse` — paginated skill hub browser (`ec0fe32`)
+New subcommand to browse all available hub skills with pagination, without installing them.
 
-- **`/verbose` command**: Toggle debug output at runtime
-- **`/usage` command**: Display session token usage
-- **`/compress` command**: Manually compress conversation context
-- **Dynamic skill slash commands**: Skills can register their own `/` commands via `agent/skill_commands.py`
-- **Shell noise filtering**: Cleaner command execution with login shell
-- **Toolset selection**: Platform-specific toolset with API key validation
-- **Tool call details**: Gateway shows detailed tool arguments based on config
+### Optional skills (`f2e24fa`)
+Skills can be marked as optional — bundled with Hermes but not activated by default. Reduces clutter for new installs.
 
-## 🔧 Agent Fixes
+### Modular setup wizard (`ab9cadf`, `82b18e8`)
+`hermes setup` now has section subcommands (`hermes setup llm`, `hermes setup telegram`, etc.) and a tool-first UX flow.
 
-- **Reasoning items**: Summary handling for thinking/reasoning blocks
-- **Mistral 422 fix**: Strip `finish_reason` from assistant messages
-- **413 handling**: Large payloads trigger context compression instead of aborting
-- **Context compressor**: Handles `None` content properly
-- **Context compression config**: Moved from env vars to `config.yaml`
-- **`delegate_tool`**: `DEFAULT_MAX_ITERATIONS` increased 25 → 50
-- **Conversation history**: Copied before passing to subagents to prevent mutation
-- **`load_cli_config()`**: Now carries over non-default config keys
-- **`<think>` block leakage**: Stripped from final response before sending to users
-- **TTS accumulation**: Voice messages no longer accumulate across turns
+### `/update` command for gateway platforms (`d400fb8`)
+New `/update` slash command available in Telegram/Discord/Slack to trigger a self-update without SSH access.
 
-## 🪝 Event Hooks System
+### `execute_code` sandbox helpers (`efec4fc`)
+New built-in helpers available in sandbox: `json_parse`, `shell_quote`, `retry`.
 
-New lifecycle hooks for extending agent behavior.
+---
 
-- Config: `~/.hermes/config.yaml` → `hooks:` section
-- Hooks fire on events: `on_tool_call`, `on_response`, `on_session_start`, etc.
-- See `docs/hooks.md` for full reference
+## New Skills
 
-## 🌐 OpenAI Codex Provider
+- **ascii-art** (`1008504`) — text banners via pyfiglet, cowsay, boxes; searches asciiart.eu and emojicombos.com
+- **DuckDuckGo search** (`c2d8d17`) — Firecrawl fallback for web search without API keys
+- **YC-Bench** (`b4fbb6f`) — long-horizon agent benchmark environment
 
-New provider runtime for OpenAI Codex via OAuth.
+---
 
-- Set `CODEX_API_KEY` or authenticate via OAuth (`hermes_cli/auth.py`)
-- `hermes_cli/codex_models.py` — Codex model enumeration
-- `hermes_cli/runtime_provider.py` — unified provider resolution
+## Config Changes to Review
 
-## 🔁 OpenRouter Improvements
-
-- Provider routing config: `~/.hermes/config.yaml` → `openrouter:` section
-- `OPENROUTER_API_KEY` now properly prioritized over `OPENAI_API_KEY` in all code paths
-
-## 📦 New Skills
-
-- `skills/domain/domain-intel/` — Domain intelligence operations CLI
-- `skills/mcp/native-mcp/` — MCP server connection skill
-- `skills/software-development/` — 5 new Superpowers development skills:
-  - `requesting-code-review`
-  - `subagent-driven-development`
-  - `systematic-debugging`
-  - `test-driven-development`
-  - `writing-plans`
-
-## 🪟 Windows Support
-
-Native Windows support via Git Bash added (not relevant to your macOS setup, but good to know the codebase now handles Windows paths, env vars, and venv correctly).
-
-## Other Fixes
-
-- **`has_any_sessions()`**: Now uses database session count instead of in-memory state
-- **Disk usage glob**: Uses task-specific pattern instead of global `**`
-- **Cron jobs**: Atomic write prevents data loss on save
-- **`build_session_key()`**: Extracted as single source of truth (fixes WhatsApp DM routing)
-- **`session_search`**: Excludes current session from results
-- **Sensitive text redaction**: New `agent/redact.py` module
-- **Docker volumes**: Custom volume mounts configurable via `docker_volumes` config key
-- **Telegram documents**: PDF, text, and Office file processing added
+1. **Z.ai native provider**: Can now use `ZAI_API_KEY` + `provider: zai` instead of manual `OPENAI_BASE_URL`. Current config still works fine.
+2. **Context length cache**: `~/.hermes/context_length_cache.yaml` is created automatically per model. No action needed.
+3. **API keys in `.env`**: `hermes setup` now writes API keys to `.env` (correct). If you manually set keys in `config.yaml` in the past, they still work but new wizard writes to `.env`.
+4. **Optional skills**: Some bundled skills are now `optional: true` and not auto-activated. Run `hermes skills browse` to see what's available.
 
 ---
 
 ## Action Items for You
 
-1. **MCP**: Read `docs/mcp.md` if you want to connect external MCP servers to the agent.
-2. **Hooks**: Read `docs/hooks.md` to extend agent behavior at lifecycle events.
-3. **Home Assistant**: Add `homeassistant:` section to `~/.hermes/config.yaml` and run `uv sync --extra homeassistant` if you use HA.
-4. **Honcho**: Add `HONCHO_API_KEY` to `.env` and run `uv sync --extra honcho` if you want cross-session user modeling.
-5. **`/compress` and `/usage`**: Available in gateway now — use `/usage` to monitor token consumption.
-6. **MEDIA fix**: Our local `history_offset` fix has been superseded by upstream's path-based approach. This merge preserves the upstream implementation (better for compression edge cases).
-7. **Security patches**: All applied automatically via this merge — no config changes needed.
+1. **Context fix active**: The context overflow crash that triggered the error `"Request N input tokens exceeds the model's maximum context length"` is now fixed. The agent will compress and retry instead of aborting.
+2. **Z.ai provider**: Optionally add `ZAI_API_KEY=<your key>` to `.env` to use the native provider. Low priority — current setup works.
+3. **`/insights`**: Run `/insights` in CLI or gateway to see session usage stats.
+4. **Clipboard paste**: Cmd+V now pastes images in CLI. Alt+V also works.
+5. **Restart gateway**: Run `launchctl stop ai.hermes.start && launchctl start ai.hermes.start` to pick up all changes.
