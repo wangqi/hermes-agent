@@ -60,3 +60,8 @@ skills/**/*.pem
 skills/**/*.key
 skills/**/*.ppk
 ignored/
+.worktrees/
+environments/benchmarks/evals/
+
+# Release script temp files
+.release_notes.md
