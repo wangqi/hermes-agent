@@ -1,6 +1,71 @@
-# What's New — Upstream Merge (March 2026, batch 2)
+# What's New — Upstream Merge (March 2026)
 
-Changes merged from [NousResearch/Hermes-Agent](https://github.com/NousResearch/Hermes-Agent) — 161 commits since the previous sync.
+Changes merged from [NousResearch/Hermes-Agent](https://github.com/NousResearch/Hermes-Agent).
+
+---
+
+## New Features
+
+### Tavily Web Search Backend (`d2b10545`)
+Tavily added as a web search/extract/crawl backend alongside DuckDuckGo and Parallel. Set `TAVILY_API_KEY` to enable it.
+
+### Parallel Web Search Backend (`4433b833`)
+Parallel.ai added as an alternative web search and extraction backend. Set `PARALLEL_API_KEY` to enable.
+
+### `.hermes.md` Per-Repository Project Config (`695eb042`)
+Hermes now auto-discovers a `.hermes.md` file in the current working directory and injects it into the system prompt. Drop a `.hermes.md` in any project repo to give the agent project-specific context without editing `SOUL.md`.
+
+### Auto Session Titles (`e5fc9168`)
+Sessions are automatically titled after the first exchange — no more unnamed sessions in history.
+
+### Pre-call Sanitization + Post-call Tool Guardrails (`85993fbb`)
+Tool calls are sanitized before dispatch and validated after. Reduces errors from malformed arguments passed by the LLM.
+
+### Eager Rate-limit Fallback to Backup Model (`9f81c11b`)
+When the primary model returns a rate-limit error, Hermes immediately retries with the configured backup model instead of failing.
+
+### `session:end` Lifecycle Hook (`1314b4b5`)
+A new `session:end` event is emitted when a session ends. Hook scripts can now react to session teardown (e.g., for logging or cleanup).
+
+### Subagent Delegation Config (`config.py`)
+New `delegation` config block: override the provider/model/base_url used by `delegate_task` so child agents can run on a cheaper or faster model than the parent.
+
+### Telegram HTML Auto-detect (`b16186a3`)
+The Telegram gateway now auto-detects HTML tags in agent responses and switches to `parse_mode=HTML` automatically. Reduces formatting errors for responses that mix Markdown and HTML.
+
+### DingTalk Platform Adapter (`a6dcc231`)
+Full DingTalk gateway adapter added. Supports incoming messages and outbound replies via the DingTalk API.
+
+### Mattermost + Matrix Adapters (`cd67f60e`)
+Two new gateway platforms: Mattermost (self-hosted Slack alternative) and Matrix (federated chat protocol).
+
+### SMS via Twilio (`07549c96`)
+SMS platform adapter added using Twilio. Set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_PHONE_NUMBER` to enable.
+
+### Website Blocklist for Web/Browser Tools (`30c417fe`)
+An optional blocklist prevents web and browser tools from accessing configured domains. Default is off; enable in config.
+
+### Interactive MCP Tool Configuration (`ce7418e2`)
+`hermes tools` now has an interactive MCP tool configuration menu for enabling/disabling MCP servers without editing YAML manually.
+
+### Route-aware Pricing Estimates (`d417ba2a`)
+Cost estimates for API calls now account for routing (e.g., OpenRouter) so the displayed token cost is more accurate.
+
+### Summary Base URL for Compression (`d1d17f4f`)
+New `summary_base_url` config for compression — allows routing compression/summarization calls to a different (cheaper) endpoint. Compression config moved to YAML-only (no longer read from env vars).
+
+---
+
+## Security Fixes
+
+### `.env` File Permissions Restricted to Owner (`32dbd31b`)
+`.env` files are now created with `0600` permissions (owner read/write only).
+
+### PII Redaction in Gateway YAML Logging (`7c9beb58`)
+Gateway YAML log output now redacts sensitive keys using the `RedactingFormatter`.
+
+### Website Blocklist (`30c417fe`)
+Blocks web and browser tools from accessing a configurable list of domains — prevents accidental data exfiltration via tool calls.
 
 ---
 
@@ -8,89 +73,41 @@ Changes merged from [NousResearch/Hermes-Agent](https://github.com/NousResearch/
 
 | Commit | Fix |
 |---|---|
-| `e9ab711` / `3220bb8` | **Context overrun crash fixed** — HTTP 400 context errors (local LLMs, Z.ai/GLM) now trigger compression instead of aborting. Adds "context size" and "context window" phrases; moves context check above the generic 4xx abort handler. Fixes the "exceeds the model's maximum context length" crash. |
-| `8311e89` | Preflight context compression + error handler ordering for model switches |
-| `c886333` | Smart context length probing: agent descends tier list (2M→1M→512K→…→32K), caches result per model in `~/.hermes/context_length_cache.yaml`, and parses error messages for exact limits. No more 128K blind fallback. |
-| `55c70f3` | Strip MarkdownV2 escape sequences from Telegram plaintext fallback |
-| `014a5b7` | Prevent duplicate gateway instances from running simultaneously |
-| `8ae4a6f` | Improve handling of empty responses after tool calls |
-| `f75b1d2` | `execute_code` and `delegate_task` now respect disabled toolsets |
-| `bc091eb` | Nous credential refresh on 401 error — retries after key remint |
-| `3221818` | Respect `OPENAI_BASE_URL` when resolving API key priority (fixes custom endpoint setups) |
-| `211b558` | Prevent data loss in skills sync when copy/update fails |
-| `4f56e31` | Track origin hashes in skills manifest to preserve user-modified skills across syncs |
-| `ab0f412` | Restore bundled skills accidentally removed in previous release |
-| `6f49416` | Include `history_offset` in error return path (gateway) |
-
----
-
-## Security Fixes
-
-### Custom endpoint API key leak fixed (`94053d7`)
-When using a custom `OPENAI_BASE_URL`, `OPENROUTER_API_KEY` was being leaked into requests even when not relevant. Now only the correct key for the active provider is sent.
-
-### Config routing: API keys go to `.env` (`6055adb`)
-`hermes setup` now routes API keys and tokens to `.env` instead of `config.yaml`, keeping secrets out of config files.
-
----
-
-## New Features
-
-### Z.ai / GLM, Kimi/Moonshot, MiniMax as first-class providers (`388dd47`, `e2821ef`)
-Z.ai (and GLM, the alias) is now a named provider in the inference registry. If you set `ZAI_API_KEY` in `.env`, you can use `provider: zai` directly instead of the manual `OPENAI_BASE_URL` workaround. Aliases: `glm`, `z-ai`, `zhipu`. Same for `kimi-coding` and `minimax`.
-
-**Action:** You can optionally switch from the current manual `OPENAI_BASE_URL` config to the native provider. Current setup still works — no change required.
-
-### `/insights` command — usage analytics and cost estimation (`b52b37a`)
-New `/insights` command shows per-model token usage and cost estimates across sessions. GLM/Kimi/MiniMax are listed as zero-cost in the pricing table.
-
-### Local browser backend — zero-cost headless Chromium (`d29249b`)
-New `local-browser` terminal backend uses `agent-browser` (headless Chromium) for web automation without a cloud sandbox. Zero cost. Requires `agent-browser` installed.
-
-### Platform-conditional skill loading + Apple/macOS skills (`f668e9f`)
-Skills can now declare platform requirements. New macOS-specific skills (using `osascript`, `shortcuts`, `pbcopy`, etc.) activate automatically on macOS.
-
-### Clipboard image paste in CLI (`399562a`, `e93b4d1`)
-Paste images from clipboard into the chat with Cmd+V (macOS) or Alt+V. Images are sent as multimodal context to the model.
-
-### `hermes skills browse` — paginated skill hub browser (`ec0fe32`)
-New subcommand to browse all available hub skills with pagination, without installing them.
-
-### Optional skills (`f2e24fa`)
-Skills can be marked as optional — bundled with Hermes but not activated by default. Reduces clutter for new installs.
-
-### Modular setup wizard (`ab9cadf`, `82b18e8`)
-`hermes setup` now has section subcommands (`hermes setup llm`, `hermes setup telegram`, etc.) and a tool-first UX flow.
-
-### `/update` command for gateway platforms (`d400fb8`)
-New `/update` slash command available in Telegram/Discord/Slack to trigger a self-update without SSH access.
-
-### `execute_code` sandbox helpers (`efec4fc`)
-New built-in helpers available in sandbox: `json_parse`, `shell_quote`, `retry`.
-
----
-
-## New Skills
-
-- **ascii-art** (`1008504`) — text banners via pyfiglet, cowsay, boxes; searches asciiart.eu and emojicombos.com
-- **DuckDuckGo search** (`c2d8d17`) — Firecrawl fallback for web search without API keys
-- **YC-Bench** (`b4fbb6f`) — long-horizon agent benchmark environment
+| `548cedb8` | Context compressor no longer produces consecutive same-role messages after compression |
+| `70219104` | Corrupt transcript lines are skipped on load instead of crashing the session |
+| `5301c017` | Cron naive ISO timestamps made timezone-aware to prevent scheduling bugs |
+| `d81de2f3` | Memory tool uses file-locking on read-modify-write to prevent concurrent data loss |
+| `1264275c` | `compression_attempts` counter now resets each loop iteration |
+| `24282dce` | `length_continue_retries` resets after successful continuation |
+| `1f0bb874` | Cron `get_due_jobs` race window fixed (was reading jobs.json twice) |
+| `0de75505` | Anthropic adapter: `tool_choice=none` no longer allows tool calls |
+| `8b411b23` | Anthropic adapter: consecutive assistant messages with mixed content types are now merged |
+| `8b851e2e` | Missing `messaging` toolset definition added |
+| `efa778a0` | 4 `SessionDB` methods now have proper thread locks |
+| `8cd4a966` | Browser session creation race condition that could orphan cloud sessions is fixed |
+| `cd6dc4ef` | Message role violations in JSON recovery and error handler fixed |
+| `718d4b01` | Gateway skill slash-command handler uses correct `task_id` variable |
+| `f613da42` | Missing `subprocess` import in `_install_neutts_deps` added |
+| `6832d60b` | SMS gateway uses persistent HTTP session; Matrix MIME types corrected |
 
 ---
 
 ## Config Changes to Review
 
-1. **Z.ai native provider**: Can now use `ZAI_API_KEY` + `provider: zai` instead of manual `OPENAI_BASE_URL`. Current config still works fine.
-2. **Context length cache**: `~/.hermes/context_length_cache.yaml` is created automatically per model. No action needed.
-3. **API keys in `.env`**: `hermes setup` now writes API keys to `.env` (correct). If you manually set keys in `config.yaml` in the past, they still work but new wizard writes to `.env`.
-4. **Optional skills**: Some bundled skills are now `optional: true` and not auto-activated. Run `hermes skills browse` to see what's available.
+- **`summary_base_url`** — new optional key under `compression` in `config.yaml`. Set to route compression calls to a separate endpoint.
+- **`delegation`** — new block in `config.yaml` (defaults empty = inherit parent). Set `model`, `provider`, `base_url`, `api_key` to route subagent calls differently.
+- **Tavily**: set `TAVILY_API_KEY` env var to enable Tavily web search.
+- **Parallel**: set `PARALLEL_API_KEY` env var to enable Parallel web search.
+- **DingTalk**: set `DINGTALK_APP_KEY`, `DINGTALK_APP_SECRET`, `DINGTALK_ROBOT_CODE` to enable.
+- **Mattermost**: set `MATTERMOST_URL`, `MATTERMOST_TOKEN` to enable.
+- **Matrix**: set `MATRIX_HOMESERVER`, `MATRIX_USER`, `MATRIX_PASSWORD` to enable.
+- **Twilio SMS**: set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER` to enable.
 
 ---
 
-## Action Items for You
+## New Skills
 
-1. **Context fix active**: The context overflow crash that triggered the error `"Request N input tokens exceeds the model's maximum context length"` is now fixed. The agent will compress and retry instead of aborting.
-2. **Z.ai provider**: Optionally add `ZAI_API_KEY=<your key>` to `.env` to use the native provider. Low priority — current setup works.
-3. **`/insights`**: Run `/insights` in CLI or gateway to see session usage stats.
-4. **Clipboard paste**: Cmd+V now pastes images in CLI. Alt+V also works.
-5. **Restart gateway**: Run `launchctl stop ai.hermes.start && launchctl start ai.hermes.start` to pick up all changes.
+- **`inference.sh`** — terminal-based skill for running inference via inference.sh (no custom tools needed)
+- **`AgentMail`** — agent-owned email inboxes via the AgentMail service
+- **`Solana`** — Solana blockchain interactions (converted from a tool to a skill)
+- **`OpenClaw migration`** — migration skill for agents moving from OpenClaw to Hermes
