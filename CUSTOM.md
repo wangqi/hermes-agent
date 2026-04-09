@@ -50,49 +50,24 @@ Changes:
 
 ---
 
-## 4. Voice — STT + TTS via speaches and Edge TTS
+## 4. Voice — STT + TTS via Groq and Edge TTS
 
-### 4a. STT — speaches (local, OpenAI-compatible)
+### 4a. STT — Groq (cloud)
 
-**Commits:**
-- `2e0aa38` — `feat(stt): add Groq provider support for voice transcription` (refactored the
-  whole STT module into a multi-provider abstraction; Groq was the first new provider)
-- `6b0e2f2` — `feat(stt): switch to speaches local STT provider`
+**Commit:** `2e0aa38` — `feat(stt): add Groq provider support for voice transcription`
 
 **File:** `tools/transcription_tools.py`
 
-The STT module supports multiple providers via an OpenAI-compatible API. speaches is a
-self-hosted Whisper server running in Docker at `http://localhost:8000`.
-
-Provider config added:
-```python
-DEFAULT_MODELS  = { ..., "speaches": "Systran/faster-whisper-large-v3" }
-API_BASE_URLS   = { ..., "speaches": "http://localhost:8000/v1" }
-# _get_api_key() returns "local" for speaches (no real key required)
-```
-
-`stt.base_url` in `~/.hermes/config.yaml` overrides the endpoint for all providers.
+Multi-provider STT module using an OpenAI-compatible API. Supported providers: `groq`, `openai`.
 
 **Active config (`~/.hermes/config.yaml`):**
 ```yaml
 stt:
   enabled: true
-  provider: speaches
-  model: Systran/faster-whisper-large-v3
+  provider: groq
 ```
 
-**Running speaches:**
-```bash
-docker run --detach \
-  --restart unless-stopped \
-  --publish 8000:8000 \
-  --name speaches \
-  --volume hf-hub-cache:/home/ubuntu/.cache/huggingface/hub \
-  ghcr.io/speaches-ai/speaches:latest-cpu
-```
-
-The `Systran/faster-whisper-large-v3` model is downloaded once and cached in the
-`hf-hub-cache` Docker volume (persists across container restarts).
+`stt.base_url` overrides the endpoint. `stt.model` overrides the default model.
 
 ### 4b. TTS — Edge TTS (auto-reply with voice)
 
@@ -185,10 +160,8 @@ Uses account name `customercare` with correct himalaya flag syntax (`-a` on subc
 A bash script that replaces `uv run python cli.py` as the standard way to start Hermes.
 
 **What it does (run mode):**
-1. Checks if Docker is available
-2. Starts the speaches Docker container if not already running, waits up to 30s for health
-3. Stops any existing Hermes process (SIGTERM → 5s grace → SIGKILL) to prevent duplicates
-4. Launches Hermes via `uv run python cli.py`, forwarding all arguments
+1. Stops any existing Hermes process (SIGTERM → 5s grace → SIGKILL) to prevent duplicates
+2. Launches Hermes via `uv run python cli.py`, forwarding all arguments
 
 **Usage:**
 ```bash
