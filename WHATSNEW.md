@@ -1,4 +1,4 @@
-# What's New — Upstream Merge (March 2026)
+# What's New — Upstream Merge (May 2026)
 
 Changes merged from [NousResearch/Hermes-Agent](https://github.com/NousResearch/Hermes-Agent).
 
@@ -6,66 +6,57 @@ Changes merged from [NousResearch/Hermes-Agent](https://github.com/NousResearch/
 
 ## New Features
 
-### Tavily Web Search Backend (`d2b10545`)
-Tavily added as a web search/extract/crawl backend alongside DuckDuckGo and Parallel. Set `TAVILY_API_KEY` to enable it.
+### Supply-Chain Advisory Checker (`c1eb2dcda`)
+Hermes now has a built-in advisory checker that scans installed packages against known vulnerabilities and supply-chain alerts. Lazy-install framework with tiered fallback. Runs automatically on startup.
 
-### Parallel Web Search Backend (`4433b833`)
-Parallel.ai added as an alternative web search and extraction backend. Set `PARALLEL_API_KEY` to enable.
+### Cross-Session 1h Prefix Cache for Claude (`7b7636655`)
+Prompt caching now spans sessions with a 1-hour TTL for Claude models on Anthropic, OpenRouter, and Nous Portal. Significant cost/latency reduction for repeated context.
 
-### `.hermes.md` Per-Repository Project Config (`695eb042`)
-Hermes now auto-discovers a `.hermes.md` file in the current working directory and injects it into the system prompt. Drop a `.hermes.md` in any project repo to give the agent project-specific context without editing `SOUL.md`.
+### Telegram Native Draft Streaming (`4ed293b38`)
+Telegram gateway now uses Bot API 9.5+ `sendMessageDraft` for native draft streaming — smoother real-time output with less polling overhead.
 
-### Auto Session Titles (`e5fc9168`)
-Sessions are automatically titled after the first exchange — no more unnamed sessions in history.
+### `HERMES_SESSION_ID` Exposed to Agent Tools (`271883447`)
+The session ID is now available to agent tools via a `ContextVar` and env var. Useful for skills that need to correlate actions across a session.
 
-### Pre-call Sanitization + Post-call Tool Guardrails (`85993fbb`)
-Tool calls are sanitized before dispatch and validated after. Reduces errors from malformed arguments passed by the LLM.
+### Telegram Notification Mode & Guest Mention Mode (`236f3b052`, `9aefa74a9`)
+Two new Telegram modes: **notification mode** suppresses intermediate push notifications (quieter for long tasks); **guest mention mode** lets non-admin users trigger the agent via @-mention.
 
-### Eager Rate-limit Fallback to Backup Model (`9f81c11b`)
-When the primary model returns a rate-limit error, Hermes immediately retries with the configured backup model instead of failing.
+### Per-Platform Admin/User Split for Slash Commands (`a28243430`)
+Gateway now supports separate admin and user slash command sets per platform. Allows finer-grained control over what each user type can invoke.
 
-### `session:end` Lifecycle Hook (`1314b4b5`)
-A new `session:end` event is emitted when a session ends. Hook scripts can now react to session teardown (e.g., for logging or cleanup).
+### `/handoff` Command — Cross-Platform Session Transfer (`878611a79`)
+New `/handoff` command transfers a live session to another platform (e.g., from Telegram to CLI). Picks up conversation state without losing context.
 
-### Subagent Delegation Config (`config.py`)
-New `delegation` config block: override the provider/model/base_url used by `delegate_task` so child agents can run on a cheaper or faster model than the parent.
+### `hermes update` Refreshes CUA Driver + `install --upgrade` Flag (`ced1990c1`)
+`hermes update` now also refreshes the computer-use agent driver. `hermes install --upgrade` added for explicit upgrade workflows.
 
-### Telegram HTML Auto-detect (`b16186a3`)
-The Telegram gateway now auto-detects HTML tags in agent responses and switches to `parse_mode=HTML` automatically. Reduces formatting errors for responses that mix Markdown and HTML.
+### Stocks & Finance Skill (`896a7ce26`)
+New optional skill: stock quotes, financials, and basic financial data via Yahoo Finance — no API key required.
 
-### DingTalk Platform Adapter (`a6dcc231`)
-Full DingTalk gateway adapter added. Supports incoming messages and outbound replies via the DingTalk API.
+### API Testing Skill (`4c57a5b31`)
+New optional skill for API testing workflows.
 
-### Mattermost + Matrix Adapters (`cd67f60e`)
-Two new gateway platforms: Mattermost (self-hosted Slack alternative) and Matrix (federated chat protocol).
+### i18n — 16 Locales for Gateway Commands & Dashboard (`c39168453`)
+All gateway slash commands and the web dashboard are now localized. 8 new locales added (16 total).
 
-### SMS via Twilio (`07549c96`)
-SMS platform adapter added using Twilio. Set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_PHONE_NUMBER` to enable.
+### LINE Messaging API Platform Plugin (`50f9fee98`)
+Hermes can now connect to LINE Messaging API as a gateway platform.
 
-### Website Blocklist for Web/Browser Tools (`30c417fe`)
-An optional blocklist prevents web and browser tools from accessing configured domains. Default is off; enable in config.
-
-### Interactive MCP Tool Configuration (`ce7418e2`)
-`hermes tools` now has an interactive MCP tool configuration menu for enabling/disabling MCP servers without editing YAML manually.
-
-### Route-aware Pricing Estimates (`d417ba2a`)
-Cost estimates for API calls now account for routing (e.g., OpenRouter) so the displayed token cost is more accurate.
-
-### Summary Base URL for Compression (`d1d17f4f`)
-New `summary_base_url` config for compression — allows routing compression/summarization calls to a different (cheaper) endpoint. Compression config moved to YAML-only (no longer read from env vars).
+### Kanban Dashboard Upgrades (`0ea234e09`, `3b122cc1a`, etc.)
+Multiple Kanban improvements: batch QOL operations, stranded-task diagnostics, collapse/details view, i18n, optimistic UI for bulk actions.
 
 ---
 
 ## Security Fixes
 
-### `.env` File Permissions Restricted to Owner (`32dbd31b`)
-`.env` files are now created with `0600` permissions (owner read/write only).
+### Environment Sanitization in Quick Commands (`f6736ced8`)
+Env vars are now sanitized and output redacted in quick commands to prevent credential leakage. Removes write-only `_pending_messages` side channel.
 
-### PII Redaction in Gateway YAML Logging (`7c9beb58`)
-Gateway YAML log output now redacts sensitive keys using the `RedactingFormatter`.
+### Supply-Chain Hardening — PyJWT Pinned to 2.12.1 (`pyproject.toml`)
+PyJWT dependency pinned to exact version for reproducible supply-chain verification.
 
-### Website Blocklist (`30c417fe`)
-Blocks web and browser tools from accessing a configurable list of domains — prevents accidental data exfiltration via tool calls.
+### psutil Added for Cross-Platform PID Management (`pyproject.toml`)
+`psutil==7.2.2` replaces POSIX-only `os.kill(pid, 0)` idioms — safer on all platforms.
 
 ---
 
@@ -73,41 +64,29 @@ Blocks web and browser tools from accessing a configurable list of domains — p
 
 | Commit | Fix |
 |---|---|
-| `548cedb8` | Context compressor no longer produces consecutive same-role messages after compression |
-| `70219104` | Corrupt transcript lines are skipped on load instead of crashing the session |
-| `5301c017` | Cron naive ISO timestamps made timezone-aware to prevent scheduling bugs |
-| `d81de2f3` | Memory tool uses file-locking on read-modify-write to prevent concurrent data loss |
-| `1264275c` | `compression_attempts` counter now resets each loop iteration |
-| `24282dce` | `length_continue_retries` resets after successful continuation |
-| `1f0bb874` | Cron `get_due_jobs` race window fixed (was reading jobs.json twice) |
-| `0de75505` | Anthropic adapter: `tool_choice=none` no longer allows tool calls |
-| `8b411b23` | Anthropic adapter: consecutive assistant messages with mixed content types are now merged |
-| `8b851e2e` | Missing `messaging` toolset definition added |
-| `efa778a0` | 4 `SessionDB` methods now have proper thread locks |
-| `8cd4a966` | Browser session creation race condition that could orphan cloud sessions is fixed |
-| `cd6dc4ef` | Message role violations in JSON recovery and error handler fixed |
-| `718d4b01` | Gateway skill slash-command handler uses correct `task_id` variable |
-| `f613da42` | Missing `subprocess` import in `_install_neutts_deps` added |
-| `6832d60b` | SMS gateway uses persistent HTTP session; Matrix MIME types corrected |
+| `bf1f40996` | Telegram: split-and-deliver oversized edits instead of silent truncation |
+| `ea1d0462c` | CLI: vertical fallback for markdown tables wider than terminal |
+| `1d0071675` | CLI/TUI: align CJK/wide-char markdown tables |
+| `7026af4e2` | Agent: strip Codex data-URL images that cause ChatGPT account rejection |
+| `976d8e27a` | Approval: catch `sudo` with `stdin`/`askpass`/`shell` privilege flags |
+| `9520a1ccd` | Terminal: block `sudo -S` password guessing when `SUDO_PASSWORD` not set |
+| `228a4d11a` | Config: warn loudly on YAML parse failure instead of silent default fallback |
+| `111b859e4` | Auxiliary: evict async wrappers on poisoned client |
+| `ace1c4ea8` | Discord: clean up typing indicator task after API error |
+| `3c23b15f8` | TUI clipboard: skip native safety net on OSC52-capable terminals |
 
 ---
 
 ## Config Changes to Review
 
-- **`summary_base_url`** — new optional key under `compression` in `config.yaml`. Set to route compression calls to a separate endpoint.
-- **`delegation`** — new block in `config.yaml` (defaults empty = inherit parent). Set `model`, `provider`, `base_url`, `api_key` to route subagent calls differently.
-- **Tavily**: set `TAVILY_API_KEY` env var to enable Tavily web search.
-- **Parallel**: set `PARALLEL_API_KEY` env var to enable Parallel web search.
-- **DingTalk**: set `DINGTALK_APP_KEY`, `DINGTALK_APP_SECRET`, `DINGTALK_ROBOT_CODE` to enable.
-- **Mattermost**: set `MATTERMOST_URL`, `MATTERMOST_TOKEN` to enable.
-- **Matrix**: set `MATRIX_HOMESERVER`, `MATRIX_USER`, `MATRIX_PASSWORD` to enable.
-- **Twilio SMS**: set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER` to enable.
+- **`tzdata==2025.3`** added (Windows only, no-op on macOS/Linux) — already in `pyproject.toml`
+- **`psutil==7.2.2`** added — already in `pyproject.toml`
+- No new env vars required for this merge
+- `HERMES_SESSION_ID` is now set automatically in the agent environment
 
 ---
 
-## New Skills
+## New Skills (upstream bundled)
 
-- **`inference.sh`** — terminal-based skill for running inference via inference.sh (no custom tools needed)
-- **`AgentMail`** — agent-owned email inboxes via the AgentMail service
-- **`Solana`** — Solana blockchain interactions (converted from a tool to a skill)
-- **`OpenClaw migration`** — migration skill for agents moving from OpenClaw to Hermes
+- `stocks-finance` — Yahoo Finance quotes and financials (no API key)
+- `api-testing` — API testing workflows (optional)
