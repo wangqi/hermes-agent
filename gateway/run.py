@@ -1189,15 +1189,19 @@ class GatewayRunner:
                 return True
             if enabled_platform_count > 0:
                 reason = "; ".join(startup_retryable_errors) or "all configured messaging platforms failed to connect"
-                logger.error("Gateway failed to connect any configured messaging platform: %s", reason)
+                logger.warning(
+                    "Gateway could not connect any platform at startup (will keep retrying): %s", reason
+                )
                 try:
                     from gateway.status import write_runtime_status
-                    write_runtime_status(gateway_state="startup_failed", exit_reason=reason)
+                    write_runtime_status(gateway_state="starting", exit_reason=None)
                 except Exception:
                     pass
-                return False
-            logger.warning("No messaging platforms enabled.")
-            logger.info("Gateway will continue running for cron job execution.")
+                # Don't exit — fall through so _platform_reconnect_watcher can
+                # retry in the background once the network recovers.
+            else:
+                logger.warning("No messaging platforms enabled.")
+                logger.info("Gateway will continue running for cron job execution.")
         
         # Update delivery router with adapters
         self.delivery_router.adapters = self.adapters
@@ -1373,12 +1377,12 @@ class GatewayRunner:
     async def _platform_reconnect_watcher(self) -> None:
         """Background task that periodically retries connecting failed platforms.
 
-        Uses exponential backoff: 30s → 60s → 120s → 240s → 300s (cap).
-        Stops retrying a platform after 20 failed attempts or if the error
-        is non-retryable (e.g. bad auth token).
+        Uses exponential backoff: 30s → 60s → 120s → 240s → 3600s (cap).
+        Stops retrying a platform after 30 failed attempts (~24 hours) or if
+        the error is non-retryable (e.g. bad auth token).
         """
-        _MAX_ATTEMPTS = 20
-        _BACKOFF_CAP = 300  # 5 minutes max between retries
+        _MAX_ATTEMPTS = 30  # ~24h at 3600s cap
+        _BACKOFF_CAP = 3600  # 1 hour max between retries
 
         await asyncio.sleep(10)  # initial delay — let startup finish
         while self._running:
