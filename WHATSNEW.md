@@ -1,10 +1,55 @@
-# What's New — Upstream Merge (May 2026)
+# What's New — Upstream Merge (May 2026, v0.14.0 — second batch)
 
 Changes merged from [NousResearch/Hermes-Agent](https://github.com/NousResearch/Hermes-Agent).
 
 ---
 
 ## New Features
+
+### OAuth PKCE Security Fix (`fcd9011f8`)
+OAuth PKCE state and code_verifier are now separated, fixing a security vulnerability.
+
+### Web Search Plugin Architecture (`007a630b1` series)
+Web search providers migrated to a plugin registry (matching image_gen pattern). Brave, DDGS, SearXNG, Exa, Tavily, Parallel, Firecrawl now all use the plugin system. Adds `ctx.register_web_search_provider()` facade.
+
+### xAI Grok OAuth / SuperGrok (`b62c99797`)
+Full OAuth support for xAI Grok via SuperGrok subscription. Includes entitlement-403 detection, recovery from prelude SSE errors, and grok-4.3 context bump to 1M.
+
+### DeepSeek Thinking Mode (`068c24f8a`, `031b2ccb1`)
+DeepSeek API now supports `thinking.type` and `reasoning_effort` mapping via `DeepSeekProfile`.
+
+### OSINT Investigation Skill (`5f91b1a48`)
+New optional `osint-investigation` skill for open-source intelligence gathering.
+
+### Pinggy Tunnel Skill (`559c6ad94`)
+New optional `pinggy-tunnel` skill for exposing local services.
+
+### Darwinian Evolver Skill (`c9b32a654`)
+New optional `darwinian-evolver` skill.
+
+### LSP Semantic Diagnostics (`83b93898c`)
+Real language server diagnostics in `write_file`/`patch` — TypeScript, Python, and more.
+
+### Supports Parallel Tool Calls for MCP Servers (`395e9dd9e`)
+MCP servers can now declare `supports_parallel_tool_calls`.
+
+### Tool Override Flag (`016c772e7`)
+Plugins can now replace built-in tools using the new tool override flag.
+
+### X (Twitter) Search Tool (`74d0b392e`)
+Gated X search tool with OAuth-or-API-key auth.
+
+### SimpleX Chat Platform Plugin (`09d9724a0`)
+Hermes can now connect to SimpleX Chat as a gateway platform.
+
+### Cron Name-Based Job Lookup (`6682f91b8`)
+Cron jobs can now be looked up and operated by name.
+
+### Notion Skill Overhaul (`42070ecef`)
+Notion skill updated for the May 2026 Notion Developer Platform changes.
+
+### Gateway Rapid Follow-up Merge (`585d6b643`)
+Rapid TEXT follow-ups during active sessions are now merged to reduce duplicate processing.
 
 ### Supply-Chain Advisory Checker (`c1eb2dcda`)
 Hermes now has a built-in advisory checker that scans installed packages against known vulnerabilities and supply-chain alerts. Lazy-install framework with tiered fallback. Runs automatically on startup.
