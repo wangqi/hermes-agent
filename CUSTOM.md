@@ -4,18 +4,19 @@ This document tracks all customizations made on top of upstream Hermes Agent.
 
 ---
 
-## 1. LLM Provider — Z.ai (glm-5)
+## 1. LLM Provider — Z.ai (glm-5.2)
 
-Hermes is configured to use a Z.ai custom endpoint instead of the default provider.
+Hermes is configured to use a Z.ai custom endpoint. `~/.hermes/config.yaml` is the single
+source of truth for routing (`model` must be a dict, not a plain string):
 
-**Config (`.env`):**
+```yaml
+model:
+  default: glm-5.2
+  provider: custom
+  base_url: https://api.z.ai/api/coding/paas/v4
 ```
-OPENAI_BASE_URL=https://api.z.ai/api/coding/paas/v4
-OPENAI_API_KEY=<z.ai key>
-LLM_MODEL=glm-5
-```
 
-`cli-config.yaml` is left at defaults — all effective config lives in `.env`.
+`OPENAI_API_KEY` (the Z.ai key) lives in `.env`.
 
 ---
 
@@ -34,19 +35,10 @@ The agent reads knowledge files on demand via `read_file` / `search_files` tools
 
 ---
 
-## 3. Gateway — Improved Tool Previews in Telegram
+## 3. Gateway — Improved Tool Previews in Telegram (retired)
 
-**Commit:** `c217feb` — `feat(gateway): show execute_code preview in Telegram progress messages`
-**Files:** `agent/display.py`, `gateway/run.py`
-
-Changes:
-- `agent/display.py`: added `execute_code` handler in `build_tool_preview()` that extracts
-  the first non-blank, non-comment line of code as the preview text
-- `gateway/run.py`:
-  - Added 🐍 emoji for `execute_code` tool progress messages
-  - Added 🔀 emoji for `delegate_task` tool progress messages
-  - Raised preview truncation limit from default to 80 chars for `execute_code`
-    so a full line of code is readable instead of a truncated label
+Upstream now ships its own `execute_code` / `delegate_task` previews (`_PREVIEW_BUILDERS`
+in `agent/display.py`), so the fork's custom previews were dropped in the Oct 2026 sync.
 
 ---
 
@@ -88,18 +80,15 @@ tts:
 Edge TTS is free, requires no API key, and outputs MP3 converted to OGG Opus via ffmpeg
 for Telegram voice bubbles.
 
-**Two bugs fixed to make voice replies work end-to-end:**
+**Voice replies to voice messages:** handled by upstream's native voice mode. Send
+`/voice on` once in the Telegram chat (mode `voice_only`, persisted in
+`~/.hermes/gateway_voice_mode.json`). `/voice tts` replies with voice to every message;
+`/voice off` disables it. The fork's old prompt-injection approach (appending a
+"reply using text_to_speech" instruction to the transcript) and its MEDIA-dedup fix were
+both superseded upstream and removed in the Oct 2026 sync.
 
-1. **No TTS trigger** (`gateway/run.py:1113`): When the user sends a voice message, the
-   transcription context string now includes an explicit instruction:
-   `— Please reply using the text_to_speech tool so your response is also a voice message.`
-   Without this, the LLM replied in text even though the user spoke.
-
-2. **Duplicate voice files sent** (`gateway/run.py`): The MEDIA tag scanner was iterating
-   over `result["messages"]` which includes the full conversation history. This caused all
-   TTS `.ogg` files from previous turns to be re-sent on every reply. Fixed by recording
-   `history_offset = len(agent_history)` before the agent run and slicing
-   `result["messages"][history_offset:]` to only scan the current turn's tool results.
+Edge TTS is an optional extra upstream; install it with
+`uv sync --inexact --extra messaging --extra edge-tts`.
 
 ---
 
@@ -178,3 +167,28 @@ A bash script that replaces `uv run python cli.py` as the standard way to start 
 
 Installed plist: `~/Library/LaunchAgents/ai.hermes.start.plist`
 Logs: `~/.hermes/logs/gateway.log` and `gateway.error.log`
+
+---
+
+## 7. Dependencies — Telegram client in core deps
+
+**File:** `pyproject.toml`
+
+Upstream ships `python-telegram-bot` only in the `[messaging]` extra. `hermes-start` launches
+through `uv run`, which syncs base dependencies only, so the fork keeps
+`python-telegram-bot[webhooks]` in core `dependencies`. Keep its pin identical to the
+`[messaging]` extra on every upstream sync, then run `uv lock`.
+
+---
+
+## 8. Atlas Memory backend (dormant)
+
+**Commit:** `d15efdd` — `feat(memory): add Atlas Memory backend with semantic search support`
+**File:** `tools/atlas_memory_adapter.py` (kept in tree)
+
+The core wiring (`atlas_memory` config key, `AIAgent` store selection, `memory` tool
+`search` action) was removed in the Oct 2026 sync: the Atlas service at
+`127.0.0.1:6420` was not running, so the adapter was already falling back to the local
+`MEMORY.md` / `USER.md` files. Upstream policy now requires new memory backends to ship as
+standalone `MemoryProvider` plugins in `~/.hermes/plugins/`; port the adapter there if
+semantic memory search is needed again.
