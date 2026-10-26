@@ -54,13 +54,13 @@ def get(
                 # provider's actual message ("OVER_RATE_LIMIT" etc.).
                 try:
                     body = e.read(2048).decode("utf-8", errors="replace")
-                except Exception:  # noqa: BLE001
+                except Exception:
                     body = ""
                 raise RuntimeError(
                     f"HTTP 429 rate-limited by {urllib.parse.urlsplit(url).netloc}. "
                     f"Slow down or supply a real API key. Body: {body[:300]}"
                 ) from e
-            if e.code in (500, 502, 503, 504) and attempt < max_retries:
+            if e.code in {500, 502, 503, 504} and attempt < max_retries:
                 retry_after = e.headers.get("Retry-After") if e.headers else None
                 wait = float(retry_after) if (retry_after and retry_after.isdigit()) else backoff ** (attempt + 1)
                 time.sleep(wait)
