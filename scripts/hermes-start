@@ -52,6 +52,11 @@ run_hermes() {
     stop_existing_hermes
     log "Starting Hermes..."
     cd "${PROJECT_DIR}"
+    # launchd does not read the login shell profile: load provider keys (DEEPSEEK_API_KEY) here.
+    if [[ -f "${HOME}/.env.sh" ]]; then
+        # shellcheck disable=SC1091
+        source "${HOME}/.env.sh"
+    fi
     exec /opt/homebrew/bin/uv run python cli.py "$@"
 }
 
