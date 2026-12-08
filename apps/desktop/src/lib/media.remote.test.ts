@@ -1,5 +1,7 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { setSessionOwnerResolver } from '@/api/client'
 import { $connection } from '@/store/session'
 
 import {
@@ -47,6 +49,15 @@ describe('mediaExternalUrl', () => {
     expect(mediaExternalUrl('https://example.com/a.png')).toBe('https://example.com/a.png')
   })
 
+  // Their bytes are in the URL itself, never a gateway path, so none of them gets a tokened link.
+  it('passes through data: and blob: URLs untouched', () => {
+    $connection.set({ mode: 'remote', baseUrl: 'https://gw', token: 'SECRET' } as never)
+
+    for (const url of ['data:image/png;base64,AAAA', 'blob:https://app.example/3f1c']) {
+      expect(mediaExternalUrl(url)).toBe(url)
+    }
+  })
+
   it('keeps file:// form in local mode', () => {
     $connection.set({ mode: 'local' } as never)
     expect(mediaExternalUrl('/tmp/a.png')).toBe('file:///tmp/a.png')
@@ -70,6 +81,21 @@ describe('mediaExternalUrl', () => {
       'C:\\Users\\me\\a b.png'
     )
     expect(new URL(mediaExternalUrl('file://nas/share/a.png')).searchParams.get('path')).toBe('\\\\nas\\share\\a.png')
+  })
+
+  // #93508 item 5: the browser-hosted Desktop's session token grants host shells. Its gateway files
+  // save through the ticketed bridge, so no URL built here may carry that token.
+  it('never puts the browser-hosted Desktop session token into a URL', () => {
+    document.documentElement.dataset.hermesDesktopHost = 'browser'
+    $connection.set({ mode: 'remote', baseUrl: 'http://127.0.0.1:9119', token: 'SECRET' } as never)
+
+    try {
+      for (const path of ['/home/me/report.pdf', 'file:///tmp/a.png', 'out/render.png']) {
+        expect(mediaExternalUrl(path)).not.toContain('SECRET')
+      }
+    } finally {
+      document.documentElement.removeAttribute('data-hermes-desktop-host')
+    }
   })
 
   it('falls back to file:// when remote connection lacks a token', () => {
@@ -376,5 +402,52 @@ describe('downloadGatewayMediaFile', () => {
     await expect(downloadGatewayMediaFile('/Users/me/project/report.md')).rejects.toThrow(
       'Desktop file download bridge'
     )
+  })
+
+  describe('a chat file card (session id, no pinned profile)', () => {
+    afterEach(() => setSessionOwnerResolver(null))
+
+    it("sends the session id to the profile and connection that own the chat, not the window's", async () => {
+      // The gateway looks session_id up in the profile the request names, so a session id travels with its owner.
+      setSessionOwnerResolver(id => (id === 'sess-other' ? { connectionId: 'home-ssh', profile: 'research' } : null))
+
+      await downloadGatewayMediaFile('/srv/out/report.zip', { sessionId: 'sess-other' })
+
+      expect(saveGatewayFile).toHaveBeenCalledWith({
+        connectionId: 'home-ssh',
+        path: '/srv/out/report.zip',
+        profile: 'research',
+        sessionId: 'sess-other',
+        suggestedName: 'report.zip'
+      })
+    })
+
+    it("keeps the window's profile when the session owner is unknown", async () => {
+      setSessionOwnerResolver(() => null)
+
+      await downloadGatewayMediaFile('/srv/out/report.zip', { sessionId: 'runtime-1' })
+
+      expect(saveGatewayFile).toHaveBeenCalledWith({
+        connectionId: 'work-ssh',
+        path: '/srv/out/report.zip',
+        profile: 'docker-gw',
+        sessionId: 'runtime-1',
+        suggestedName: 'report.zip'
+      })
+    })
+
+    it('keeps a caller-pinned profile with its session id', async () => {
+      setSessionOwnerResolver(() => 'research')
+
+      await downloadGatewayMediaFile('/srv/out/report.zip', { profile: 'artifacts', sessionId: 'sess-a' })
+
+      expect(saveGatewayFile).toHaveBeenCalledWith({
+        connectionId: 'work-ssh',
+        path: '/srv/out/report.zip',
+        profile: 'artifacts',
+        sessionId: 'sess-a',
+        suggestedName: 'report.zip'
+      })
+    })
   })
 })
