@@ -6,6 +6,8 @@
 #   ./scripts/hermes-start install       Install as a login service (launchd/systemd)
 #   ./scripts/hermes-start uninstall     Remove the login service
 #   ./scripts/hermes-start status        Show service status
+#   ./scripts/hermes-start check         Restart the service if it is down (hourly via launchd)
+#   ./scripts/hermes-start install-healthcheck  Install the hourly check agent
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -164,6 +166,82 @@ status_service() {
 }
 
 # ---------------------------------------------------------------------------
+# Health check (run hourly by ai.hermes.healthcheck): restart only if down
+# ---------------------------------------------------------------------------
+
+HEALTHCHECK_LABEL="ai.hermes.healthcheck"
+HEALTHCHECK_PLIST="${HOME}/Library/LaunchAgents/${HEALTHCHECK_LABEL}.plist"
+GATEWAY_STATE="${HOME}/.hermes/gateway_state.json"
+HEARTBEAT_MAX_AGE_S=1800
+
+check_service() {
+    local ts reason=""
+    ts="$(date '+%Y-%m-%d %H:%M:%S')"
+    local svc_pid
+    svc_pid=$(launchctl list "${LAUNCHD_LABEL}" 2>/dev/null | awk -F' = ' '/"PID"/ {gsub(/;/,"",$2); print $2}')
+    if [[ -z "$svc_pid" ]]; then
+        reason="launchd service ${LAUNCHD_LABEL} has no running process"
+    elif [[ ! -f "$GATEWAY_STATE" ]]; then
+        reason="missing ${GATEWAY_STATE}"
+    else
+        reason=$(/usr/bin/python3 - "$GATEWAY_STATE" "$HEARTBEAT_MAX_AGE_S" <<'PY'
+import json, os, sys
+from datetime import datetime, timezone
+try:
+    d = json.load(open(sys.argv[1]))
+except Exception as e:
+    print(f"unreadable gateway state: {e}"); sys.exit()
+pid = d.get("pid")
+try:
+    os.kill(int(pid), 0)
+except Exception:
+    print(f"gateway pid {pid} is not alive"); sys.exit()
+if d.get("gateway_state") != "running":
+    print(f"gateway_state={d.get('gateway_state')}"); sys.exit()
+try:
+    age = (datetime.now(timezone.utc) - datetime.fromisoformat(d["updated_at"])).total_seconds()
+except Exception:
+    age = None
+if age is not None and age > int(sys.argv[2]):
+    print(f"heartbeat stale ({int(age)}s old)")
+PY
+)
+    fi
+    if [[ -z "$reason" ]]; then
+        echo "[${ts}] [hermes-healthcheck] OK (pid ${svc_pid})"
+        return 0
+    fi
+    echo "[${ts}] [hermes-healthcheck] DOWN: ${reason}; restarting ${LAUNCHD_LABEL}"
+    if [[ -f "$LAUNCHD_PLIST" ]] && ! launchctl list "${LAUNCHD_LABEL}" >/dev/null 2>&1; then
+        launchctl bootstrap "gui/$(id -u)" "$LAUNCHD_PLIST" || true
+    fi
+    launchctl kickstart -k "gui/$(id -u)/${LAUNCHD_LABEL}"
+}
+
+install_healthcheck() {
+    cat > "$HEALTHCHECK_PLIST" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key><string>${HEALTHCHECK_LABEL}</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>${SCRIPT_DIR}/hermes-start</string>
+        <string>check</string>
+    </array>
+    <key>StartInterval</key><integer>3600</integer>
+    <key>StandardOutPath</key><string>${LOG_DIR}/healthcheck.log</string>
+    <key>StandardErrorPath</key><string>${LOG_DIR}/healthcheck.log</string>
+</dict>
+</plist>
+PLIST
+    launchctl bootout "gui/$(id -u)/${HEALTHCHECK_LABEL}" 2>/dev/null || true
+    launchctl bootstrap "gui/$(id -u)" "$HEALTHCHECK_PLIST"
+    log "Hourly health check installed: ${HEALTHCHECK_PLIST}"
+}
+
+# ---------------------------------------------------------------------------
 # Dispatch
 # ---------------------------------------------------------------------------
 
@@ -171,5 +249,7 @@ case "${1:-}" in
     install)   install_service ;;
     uninstall) uninstall_service ;;
     status)    status_service ;;
+    check)     check_service ;;
+    install-healthcheck) install_healthcheck ;;
     *)         run_hermes "$@" ;;
 esac

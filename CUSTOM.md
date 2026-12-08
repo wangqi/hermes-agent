@@ -173,6 +173,17 @@ A bash script that replaces `uv run python cli.py` as the standard way to start 
 Installed plist: `~/Library/LaunchAgents/ai.hermes.start.plist`
 Logs: `~/.hermes/logs/gateway.log` and `gateway.error.log`
 
+**Hourly health check (replaces the nightly 2 AM restart):**
+```bash
+./scripts/hermes-start check                # restart ai.hermes.start only if it is down
+./scripts/hermes-start install-healthcheck  # install ai.hermes.healthcheck (StartInterval 3600)
+```
+`check` restarts the service when launchd shows no process, the `gateway_state.json` pid is
+dead, `gateway_state` is not `running`, or the heartbeat is older than 30 minutes.
+Log: `~/.hermes/logs/healthcheck.log`. The old `ai.hermes.restart` agent (daily
+`kickstart -k` at 02:00) is unloaded and kept as
+`~/Library/LaunchAgents/ai.hermes.restart.plist.disabled`.
+
 ---
 
 ## 7. Dependencies — Telegram client in core deps
