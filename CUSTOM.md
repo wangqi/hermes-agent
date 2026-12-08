@@ -4,19 +4,23 @@ This document tracks all customizations made on top of upstream Hermes Agent.
 
 ---
 
-## 1. LLM Provider — Z.ai (glm-5.2)
+## 1. LLM Provider — DeepSeek (deepseek-flash)
 
-Hermes is configured to use a Z.ai custom endpoint. `~/.hermes/config.yaml` is the single
-source of truth for routing (`model` must be a dict, not a plain string):
+Hermes uses DeepSeek's official API through the built-in `deepseek` provider (switched from
+Z.ai `glm-5.2` in the Dec 2026 sync). `~/.hermes/config.yaml` is the single source of truth
+for routing (`model` must be a dict, not a plain string):
 
 ```yaml
 model:
-  default: glm-5.2
-  provider: custom
-  base_url: https://api.z.ai/api/coding/paas/v4
+  default: deepseek-flash
+  provider: deepseek
+  base_url: https://api.deepseek.com/v1
 ```
 
-`OPENAI_API_KEY` (the Z.ai key) lives in `.env`.
+`DEEPSEEK_API_KEY` is exported from `~/.env.sh`, which `scripts/hermes-start` sources before
+launching (launchd does not read the shell profile). The old Z.ai key is still
+`OPENAI_API_KEY` in `.env`; config backup before the switch:
+`~/.hermes/config.yaml.pre-deepseek.bak`.
 
 ---
 
@@ -150,7 +154,8 @@ A bash script that replaces `uv run python cli.py` as the standard way to start 
 
 **What it does (run mode):**
 1. Stops any existing Hermes process (SIGTERM → 5s grace → SIGKILL) to prevent duplicates
-2. Launches Hermes via `uv run python cli.py`, forwarding all arguments
+2. Sources `~/.env.sh` if present (provider keys such as `DEEPSEEK_API_KEY`)
+3. Launches Hermes via `uv run python cli.py`, forwarding all arguments
 
 **Usage:**
 ```bash
