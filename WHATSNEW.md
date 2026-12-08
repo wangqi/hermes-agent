@@ -1,171 +1,144 @@
-# What's New — Upstream Merge (October 2026, v0.14.0 → v0.22.5)
+# What's New — Upstream Merge (December 2026, v0.22.5 → v1.0.0)
 
 Changes merged from [NousResearch/Hermes-Agent](https://github.com/NousResearch/Hermes-Agent)
-into this fork (merge commit `f681907c8b`; pre-merge fork tip preserved on branch
-`backup/pre-sync-2026-10-26`).
+into this fork (merge commit `2ce2487224`; pre-merge fork tip preserved on branch
+`backup/pre-sync-2026-12-08`, fork v0.22.5 at `86a9c55319`). The only conflict was `uv.lock`
+(took upstream and re-locked; the result was identical).
 
-Upstream releases covered: v0.15.0 (2026-05-28), v0.16.0 (06-05), v0.17.0 (06-19),
-v0.18.x (07-01 → 07-07), v0.19.x (07-20 → 07-30), v0.20.x (08-03 → 08-27),
-v0.21.x (08-31 → 09-24), v0.22.0 (10-13) → v0.22.5 (10-22). Roughly 48k non-merge
-commits. More than half are Desktop app, plugin catalog, kanban and Bot-mode work, which this
-Telegram-only launchd setup doesn't use. This summary focuses on the gateway, Telegram, voice,
-Z.ai/GLM, memory, skills and security.
+Upstream releases covered: v0.22.6 (2026-11-02), v0.22.7 (11-03), v0.23.0 (11-05),
+v0.23.1 (11-09), v0.23.2 (11-16), v0.23.3 (11-19), v0.23.4 (11-23), v0.23.5 (11-27),
+v0.23.6 (12-01), v1.0.0 (12-08). Roughly 26.5k non-merge commits. Most of them are Desktop app,
+Bot-mode/rooms, kanban, plugin catalog, persistence-backend and Windows work, which this
+Telegram-only launchd setup doesn't use, so they are skipped here. This summary focuses on the
+gateway, Telegram, voice, DeepSeek, memory, skills, cron, config and security.
 
 ---
 
 ## Upgrade notes for this fork
 
-- **Config schema migrated 0 → 52** (`hermes config migrate`). Backup:
-  `~/.hermes/config.yaml.pre-v0.22.5.bak`. The only change to your file: top-level `max_turns`
-  moved under `agent:` (`agent.max_turns: 100`). Upstream now defaults `agent.max_turns` to
-  unlimited (`c32119b12c`). Delete your `100` if you want the new default.
-- **Retired fork customizations (upstream superseded them):**
-  - Custom `execute_code` / `delegate_task` tool-progress previews. Upstream has its own
-    `_PREVIEW_BUILDERS`.
-  - The "reply using `text_to_speech`" prompt injection for inbound voice messages. Use the native
-    **`/voice on`** (voice_only mode) instead. **Send `/voice on` once in Telegram** to get voice
-    replies to voice messages again. A bare `/voice` now explains the modes (`06268f11cc`).
-  - Atlas Memory core wiring (the Atlas service was not running). The adapter is kept at
-    `tools/atlas_memory_adapter.py`. If you want it back, it should be a standalone
-    `MemoryProvider` plugin under `~/.hermes/plugins/` (in-tree memory providers are closed).
-- **Kept:** `python-telegram-bot[webhooks]==22.8` in core deps (matches upstream's `[messaging]`
-  extra pin).
-- **Edge TTS is now an optional extra.** Install with
-  `uv sync --inexact --extra messaging --extra edge-tts`. The extra pins `edge-tts==7.3.1`, which
-  fixes the Edge TTS 403 errors (`67acaae656`).
-- **Z.ai:** the upstream `zai` provider plugin already lists `glm-5.2` and adds native
-  `reasoning_effort` for GLM-5.2/5.3 (`a6079dd350`, `01d8562fce`).
-- **Known local issue (not caused by the upgrade):** Homebrew ffmpeg is broken (missing
-  `libx265.215.dylib`), which breaks OGG/Opus voice bubbles and audio conversion. Fix with
-  `brew reinstall ffmpeg` (or `brew upgrade ffmpeg`).
-- **Default behavior changes that reach this setup** (your config doesn't override these keys):
-  - Approvals default to **`smart`** mode with a **300 s** timeout (was `manual` / 60 s)
-    (`62a76bd3d5`). An auxiliary-LLM guardian auto-approves low-risk commands and escalates the
-    rest to you. To keep the old behavior, set `approvals.mode: manual`.
-  - **Gateway sessions no longer auto-reset** (`9c272a306e`). The old default was daily at 4am
-    plus 24h idle; the new default is `mode: none`. Context now carries over until compression or
-    `/new`. To restore the old behavior, add a `session_reset:` section.
-  - Voice messages are echoed back as a 🎙️ transcript before the reply. To silence this, set
-    `stt.echo_transcripts: false` (`bfc5262725`).
-  - `stt.language` defaults to `en` (`bc997a36a8`). Set it to `""` for auto-detect if you send
-    Chinese voice notes.
-  - `/new`, `/reset`, `/clear` and `/undo` ask for confirmation using Telegram buttons
-    (`approvals.destructive_slash_confirm`). Pick "Always Approve" once to disable the prompt.
-  - Background-process notifications default to a one-line ✅/❌ summary (`1c971769ec`).
-- The legacy `cli.py --gateway` entry used by `scripts/hermes-start` still works. It now arms a
-  startup watchdog. The gateway loop watchdog exits with code 75 when the event loop wedges, and
-  your plist's `KeepAlive/SuccessfulExit=false` relaunches it, so no plist change is needed.
+- **Config schema auto-migrated 52 → 57** on first load. Nothing else in `~/.hermes/config.yaml`
+  changed, because none of the steps matched a key you had set:
+  - 53: `agent.clarify_timeout` 3600 → 90 s
+  - 54: `prompt_caching.cache_ttl` defaults to `auto` (`1a2c40eabf`)
+  - 55: records the Labs platforms leaving core
+  - 56: MoA Codex advisor gpt-5.5 → gpt-6.1-sol
+  - 57: `delegation.max_iterations` 250 → unlimited
+
+  These new defaults now apply to you because your file doesn't override them.
+- **Model switched from Z.ai to DeepSeek.** It was `glm-5.2` on provider `custom`
+  (`https://api.z.ai/api/coding/paas/v4`). It is now `deepseek-flash` on the built-in
+  `deepseek` provider (`https://api.deepseek.com/v1`). Backup:
+  `~/.hermes/config.yaml.pre-deepseek.bak`. `DEEPSEEK_API_KEY` comes from `~/.env.sh`, which
+  `scripts/hermes-start` now sources because launchd doesn't read the shell profile. The
+  provider profile treats `deepseek-flash` as thinking-capable. It always sends `thinking`
+  explicitly, which avoids the `reasoning_content` echo 400 after tool calls, and it maps effort
+  onto DeepSeek's `reasoning_effort`. `/reasoning off` disables thinking.
+- **Kept:** `python-telegram-bot[webhooks]==22.8` in core deps. It still matches the
+  `[messaging]` / `telegram` extra pin. Telegram is now a bundled platform plugin
+  (`plugins/platforms/telegram/`) that upstream lazy-installs, and the core pin keeps it
+  available under `uv run`.
+- **`hermes chat --oneshot` / `-z` attaches to the running gateway.** The in-process runner
+  was removed (`936f3465f8`). While a gateway from an older version is still running, oneshot
+  fails with "Gateway connection failed". **Restart the gateway** (`scripts/hermes-start`, or
+  `launchctl kickstart -k gui/$UID/ai.hermes.start`) to fix it.
+- **Breaking or removed upstream items, and whether they reach this setup:**
+  - **Unattended remote-repo writes are refused** (`817088ebc3`). Under
+    `approvals.unattended_mode: deny` (the default), cron, `-q`, webhook and wake turns refuse
+    `git push` to main/master, `gh pr merge`, `gh release create/delete` and `gh api` writes.
+    Feature-branch pushes still work. If a cron job (for example `upstream-sync`) pushes to
+    main, add the rule key from the refusal to `command_allowlist`.
+  - Built-in `browser_*` tools deleted. Only the CDP tools (`browser_exec`, `browser_cdp`,
+    `browser_dialog`, `browser_vault`) remain, and Camofox is now a catalog plugin
+    (`68500d9ff9`).
+  - In-tree MCP catalog deleted (`a789234d31`). Already-installed `mcp_servers` keep loading.
+  - ByteRover and RetainDB memory providers removed (`8542222e56`). You use built-in memory,
+    so this has no effect.
+  - The old session store is gone (`be3d6affc8`). `state.db` is now served by
+    `persistence/sqlite`. The CJK FTS5 tokenizer was also removed (`0a0dab0686`), so
+    `sessions.cjk_fts` / `HERMES_CJK_FTS` have no effect. CJK search uses the trigram/LIKE
+    routes, as it effectively did before.
+  - GitHub Copilot, Google/Gemini, DingTalk, WeCom, Weixin, QQ Bot, Feishu, Yuanbao, Home
+    Assistant, Spotify and others left core for Labs/catalog plugins (`1da2eb42dc`,
+    `009e20cfc1`). None of these are used here.
+  - `prompt_caching.cache_warming` was removed: warming is always on during long tool runs and
+    idle warming is gone (`d8315dec32`).
+  - `/heartbeat` retires into `/loop … --later --forever` (`7881386177`). Several slash
+    commands fold into parent commands (`00c6b7bbf2`, `1111ee1acf`); the old names still work
+    for now.
+- **Watch out for `hermes setup`.** Its "keep Hermes running in the background" question now
+  defaults to **Yes** (`34141e9f1e`). It would install upstream's own LaunchAgent next to
+  `ai.hermes.start`, so answer No, or run `hermes gateway install --decline` once.
 
 ---
 
 ## New Features
 
-### Native gateway voice mode (`06268f11cc`, `3a4aa2f8e6`, `592effcb2a`)
-`/voice on|off|tts|status` is the supported way to get spoken replies on Telegram. It replaces this
-fork's prompt-injection hack. A new provider-agnostic streaming TTS core with a shared sentence
-chunker drives all speech output. TTS now normalizes units, symbols and markdown before synthesis
-(`a9a9005f31`) and keeps file links and code blocks out of speech (`25f7bac318`).
+### Telegram
+- **`extra.dm_threads: shared`** (`dcfda4921e`). With BotFather Threaded Mode on, a DM used to
+  split into one session per thread, and a re-sent question started parallel turns. `shared`
+  keeps one session per DM. The default is still `per_thread`.
+- **Video notes** (round videos) are accepted as input (`016bc1df65`). A comment plus the
+  voice/video/file sent right after it is one turn (`f670c8b4a8`). A live-location share is one
+  turn, not one per GPS refresh (`ed9d0aa7b0`).
+- **Multi-select clarify cards** let you toggle options and press Send (`3958eba7ba`).
+- Long replies are capped at 8 split messages, with a localized notice for what was dropped
+  (`c0947beeda`, `ff8cbd6e02`). Opt-in `extra.anchor_multipart_replies` threads split parts
+  (`ed3ffe8095`).
+- Opt-in `extra.tls_classic_key_exchange: true` for networks that reset the TLS handshake
+  (`e18e341b46`). `typing_indicator: false` now stops every chat action (`62adc7bfc2`).
 
-### Edge TTS improvements (`67acaae656`, `20bcc9bd14`)
-edge-tts is bumped to 7.3.1 to clear the Microsoft 403 errors. Edge speak-stream now streams sentence
-by sentence instead of falling back to the whole text. Your `tts.edge.voice: en-US-AvaMultilingualNeural`
-is unchanged. The `text_to_speech` tool also gained optional `speed` and `provider` parameters
-(`8171e8ebb3`, `462b3cf994`).
+### Gateway
+- **`/mute [30m|2h|1d]`** silences a chat at the harness level until `/unmute`, with no turns
+  and no tokens spent. Slash commands still get through (`dd154c1428`, `2c2e13befd`).
+- **Idle chats compact in the background** on every route, including non-cached ones like
+  DeepSeek. Your first message after a long idle no longer waits for the summary
+  (`170d9637ea`, `100dd2b3ff`).
+- `/loop --forever` / `--later`. Interval loops queue behind a running reply instead of waiting
+  for idle (`7881386177`).
+- A safety-refused turn is dropped from history so a chat can't lock into a refusal loop
+  (`52eef32905`). A chat pinned to a removed provider asks for another model instead of a new
+  API key (`aeb6b1e289`).
+- Gateway status reports now carry version, memory and disk (`dfd4cd3c7c`). `/restart` cleans
+  up its notice on failure (`fb6d160edc`).
 
-### Groq / cloud STT upgrades (`a355db1ef5`, `a683ef95d2`, `d62533c27f`, `a10bd49ddd`)
-A language hint is now passed to Groq, and language resolution is unified across providers. Silence
-is trimmed with ffmpeg before upload (`stt.cloud_trim_silence`, default on), and long recordings are
-split to fit each provider's upload cap instead of failing. Silence trimming needs a working ffmpeg,
-so fix Homebrew first.
+### Voice (Groq STT, Edge TTS)
+- **Global auto-TTS scope** (`a64fece4c2`, `063249e95a`). `voice.auto_tts: true` plus
+  `voice.auto_tts_mode: voice_only` sets voice replies to voice messages for every chat, as an
+  alternative to sending `/voice on` per chat. `hermes config check` validates the mode.
+- Setup offers voice selection for Edge TTS (`baab53c9df`). TTS synthesis and warm-up run in
+  the turn's own profile (`1c348cb4b7`, `e3c6b6a960`).
+- STT language precedence is documented: a blank `stt.<provider>.language` inherits
+  `stt.language` and does not mean auto-detect (`c10474fbb6`, `1952b3d1bb`). Set
+  `stt.language: ""` for auto-detect on Chinese voice notes.
 
-### Telegram UX upgrades
-- **Status messages edit in place** instead of appending new bubbles (`9acf949e34`).
-- **Your incoming message is pinned while the agent works** and unpinned when it finishes
-  (`a724c3b9cf`).
-- **Inline command picker** that searches every command and skill, with no 100-command menu cap
-  (`5bdaea64ed`), plus inline choice pickers for `/reasoning` and `/fast` (`bd37ff9138`).
-- **Streaming is on by default for Telegram**, using structured stream events and draft formatting
-  (`195c4d2a98`, `787936d133`).
-- Bot API 10.1 rich messages (tables, task lists, math) are available but opt-in
-  (`telegram.extra.rich_messages`) (`12682d96b9`).
-- Opt-in "Online/Offline" bot status line (`extra.status_indicator`) (`26e76a75e5`). The
-  `drop_pending_on_cold_boot` knob keeps messages that arrived while the Mac was off
-  (`a4a0447b04`).
+### Memory
+- A cron run that ends `[SILENT]` hands nothing to memory providers (`8a8aaeac86`). Providers
+  get the previous user message and a notice callback on every platform (`7d96784e6d`,
+  `c0eb5082bf`).
+- Compaction archives the tool results it drops and keeps uncertain claims labelled
+  UNVERIFIED (`ae77ded2f9`, `73bfb9ce7e`).
 
-### Durable reply delivery & stall detection (`5854aad8b5`, `c2088efe9e`, `a1838ea87a`)
-Final responses are recorded in `state.db` before the platform send. If the gateway dies between
-generating and delivering a reply, the reply is redelivered on the next boot (`gateway.delivery_ledger`,
-default on). A session activity watchdog notifies you when a turn stalls. Telegram update receipts
-survive adapter rebuilds and restarts, so restarts no longer lose or replay messages.
+### Skills
+- **`hermes curator lock <skill>`** stops the background review and curator from rewriting a
+  skill, while your own edits still go through (`b694c7d907`, `91c51e04f4`). This suits the fork
+  skills `asc`, `customer-care`, `x-manage` and `upstream-sync`, which are all still in the tree.
+- `skills.index_desc_limit` sets the length of skill descriptions in the index
+  (`1bcad483e1`). One-shot runs keep `skill_manage` (`d7094033f6`).
 
-### Gateway commands
-`/context` gives a detailed view of the context window (`4fe2fecf54`). `/sessions search <query>`
-searches past sessions (`19d4174454`). Per-session `/model` overrides now persist across gateway
-restarts (`30e947e0a0`). `/deny <reason>` relays your reason to the agent (`cb6c47af08`).
+### Cron
+- `hermes cron cancel` stops a job's live run (`8c228c5b89`). Each job can choose a missed-run
+  policy (`ee394bd921`) and a `grace_minutes` override (`b81e71addd`).
+- Per-job `wrap_response: false` skips the header/footer (`b1ae37dae4`). Jobs see their actual
+  run time in the prompt (`3166c4a4b1`). An offset-less one-shot time is read in the job's
+  timezone (`480722fe98`).
+- Failed deliveries stay visible and notify the failure target or another home channel
+  (`f207de8634`, `c684a9730e`, `62157bffb8`).
 
-### New session commands: `/loop`, `/heartbeat`, `/refine`, `/btw`, `/undo`
-- `/loop [interval] <prompt>` re-runs a prompt on a cadence inside the live session (`f79440e0f4`).
-- `/heartbeat` fires a re-entry prompt when the session is idle (`6518aa184e`).
-- `/refine [focus]` runs the memory/skill self-improvement review on demand (`8f2712725a`).
-- `/btw` answers side questions with full context (`74a95a3ddf`).
-- `/undo [N]` backs up N turns (`3f7d1c801d`).
-
-### Memory tool: batches and `patch` (`38c8a9c10f`, `b5ba0abacb`, `cf2ffb3cbf`)
-The built-in MEMORY.md/USER.md tool now accepts an `operations[]` batch, so the agent can consolidate
-and add in one call instead of thrashing across turns near the char limit. A `patch` action edits one
-span of an entry, and the old `replace` action is removed. Optional `memory.write_approval: true`
-makes memory writes ask you first (default off). Secrets are scrubbed on every memory-provider
-hand-off (`88704223d2`).
-
-### Z.ai / GLM support (`a6079dd350`, `01d8562fce`, `8eeb6ec4c6`, `832c5f9bc9`, `1c702aa73e`)
-GLM-5.2 has native `reasoning_effort` controls. GLM-5.3 is supported with a 1M context window and
-reasoning effort (thinking-off is clamped correctly), and GLM-5.3-Flash is in the z.ai picker
-(`a9611f3c6f`). Z.ai endpoint auto-detection is cached to disk to speed up startup, overload errors
-use adaptive backoff, and GLM token-limit errors are classified as context overflow, which triggers
-compression (`174fc958ab`). Custom providers now forward `reasoning_effort` (`f69a33794b`).
-Upstream's no-model silent default became GLM-5.3 (`5239b1323e`). This doesn't affect you because
-your config pins `glm-5.2`.
-
-### Compression rework (`2107b86024`, `186cad02f9`, `72056faf8f`, `9de7dfe1cc`)
-In-place compaction is now the default: one durable session id, and old messages are soft-archived
-rather than rotated. Opt-in options:
-- per-turn micro-compaction (`compression.micro_compact`)
-- idle-triggered compaction (`compression.idle_compact_after_seconds`)
-- an absolute token threshold
-- prepared-ahead compaction (`32a636bc8d`)
-
-Summary calls stream, with progress-aware timeouts.
-
-### Smart approvals and deny rules (`62a76bd3d5`, `e2fe529efb`, `bd1db5460a`, `a0112ef26e`)
-The smart guardian is now the default. You can add your own rules with `approvals.smart_policy`, and
-the `approvals.deny` glob list blocks commands even under `--yolo`. After 3 consecutive guardian
-denials (`denial_breaker_threshold`), the agent is forced to stop and ask you.
-
-### Secrets sources (`2d16ec7fb7`, `5c4c0e9d9b`, `3d5dd8efa5`, `8d811f5c45`)
-There is now a pluggable SecretSource layer: 1Password `op://` references, a `command` source, and
-`${env:VAR}` references inside `config.yaml`. With these, the Telegram token and the Z.ai and Groq
-keys don't have to live in plaintext `.env`.
-
-### Skills: auto-load, create dir, stacked invocations (`1976869c01`, `42c2838674`, `9767e19b60`)
-`skills.auto_load: [name, ...]` pins skills into every new session's prompt. This could pin
-`customer-care` or `asc` for Aria. `skills.create_dir` routes agent-created skills to a chosen
-directory. You can stack skill invocations, as in `/skill-a /skill-b do XYZ`. `/learn` distills a
-reusable skill from a description (`e32ebc6aa2`).
-
-### Cron changes (`ef04d846e9`, `0469740ab3`, `c9491e6a7d`)
-Cron agents now run with memory enabled (MEMORY.md/USER.md load). Unpinned jobs follow the
-current main model at fire time, so a `/model` switch also moves cron. `pinned=true` locks a model.
-Per-job `failure_deliver` routes or suppresses failure notices.
-
-### Gateway multiplexer (`a10bbf95bb`, `e2fc493427`)
-One gateway process can now serve every profile (`gateway.multiplex_profiles`, default on).
-There's no effect while you run only the default profile. `hermes update` may auto-migrate
-per-profile fleets (`gateway.auto_multiplex_migration`). Since you sync with git, not
-`hermes update`, this won't trigger.
-
-### Webapp served from the gateway (`fff24cff13`, `463af9d5c7`)
-The gateway can serve a web chat UI on its own listener (`webapp.enabled`, default off,
-`127.0.0.1:9120`). `hermes webapp` opens it.
+### Config
+- Round-trip writes no longer corrupt a commented `config.yaml` (`bfdd5b7a99`, `696cf79eff`).
+  `/reload` keeps the credentials the process was launched with (`73e9777cbf`).
+- The install template stopped overriding shipped defaults (`max_turns: 500`,
+  `display.streaming`) (`0b9492cfda`).
 
 ---
 
@@ -173,20 +146,16 @@ The gateway can serve a web chat UI on its own listener (`webapp.enabled`, defau
 
 | Commit | Fix |
 |--------|-----|
-| `f6234d00c5` | GitSpawn RCE class closed: a malicious repo's `.git/config` no longer executes during context gathering (GHSA-7x36-8jrh-v4p…) |
-| `fe66596df3` | Writes to SOUL.md, AGENTS.md, CLAUDE.md and `.hermes` config always need human approval, even under `--yolo` |
-| `a658f3b28b` | Dynamic Hermes secrets stripped from all subprocess environments |
-| `24a6fb6448` / `3ae25e0fbd` | Secrets scrubbed from voice command and playback subprocess environments |
-| `0997a23e57` | Secrets redacted from config file reads |
-| `6c7cfd6621` | Secrets redacted in background-process notifications |
-| `3933fdf63b` | URL fetches supplied by a remote party go through the SSRF guard |
-| `500c2b1e46` / `42626da1ce` | SSRF redirect-guard bypass closed; DNS resolutions pinned |
-| `7534b5be2c`, `a81b519d41`, `17f07aebdc`, `0c0b4b6989` | Hardline `rm -rf` and approval bypasses closed (quoting, `${HOME}`, line continuation, `$IFS`) |
-| `54f32af4a7` | Debug-log upload requires explicit consent |
-| `999b19b6ed` | Telegram model-picker callbacks re-check authorization |
-| `9345c67854` | Webhook per-route toolsets bound to the authenticated route (GHSA-2fmg-cjqm-hhrj) |
-| `7b57cda6d9` | Dotted and Zhipu (Z.ai) API keys are redacted in logs |
-| `0346b3ba6a`, `33836d5054`, `5aa2f1b56c`, `27c6146381` | Dependency CVEs: PyJWT, aiohttp 3.14.5, certifi, Pillow 13 |
+| `817088ebc3` | Remote repo writes (push to main, `gh pr merge`, releases, `gh api` writes) refused in unattended turns |
+| `2b3c55a977`, `6f901d2352` | Hardline command floor runs even when `force=True`; unreadable commands refused |
+| `b2a9525fe5`, `39e1adc81e` | Hardline commands wrapped in `prlimit`, `flock`, `unbuffer`, `screen`, `tmux`, `eval` or `env -S` are blocked |
+| `f183a716ad`, `61ca6e161f` | Approval scanner reads quoted words, substitutions and heredocs the way the shell does |
+| `3f5612cde6`, `468f14ac9e` | Approval prompts show hidden characters; silently auto-approved dangerous commands are explained |
+| `59c0e9fc97` | Label-prefixed secret field dumps redacted |
+| `ec460b1e5a` | Opt-in `security.redact_phone_numbers` |
+| `97dba001f5` | Telegram display names neutralized in group attribution (prompt-injection) |
+| `f47f8228b5` | sudo stdin guard reads `SUDO_PASSWORD` from the bound profile |
+| `1a0fdab2e1`, `7d54092e78`, `3b2610d01e` | Dependency CVEs: oauthlib 4.0.1, tornado 6.6.1, opentelemetry 1.45.2 |
 
 ---
 
@@ -194,75 +163,37 @@ The gateway can serve a web chat UI on its own listener (`webapp.enabled`, defau
 
 | Commit | Fix |
 |--------|-----|
-| `67acaae656` | Edge TTS 403 errors fixed (edge-tts 7.3.1) |
-| `7085fbf775` | A failed TTS synthesis no longer deletes an existing audio file |
-| `59b2aeef6c` | A structured STT error response is never pasted into the transcript |
-| `4d1f6deffb` | A voice note or photo sent while the agent is busy stays one turn |
-| `5907983b96`, `a6d7e08fd1` | Telegram processes updates concurrently while keeping same-chat order |
-| `fb2f3e213a` | Telegram sends and edits are paced per chat, avoiding flood-limit errors |
-| `e26d4cb3e3` | Telegram approval prompts arrive as push notifications instead of silently |
-| `5f7b1e2d65`, `ecffe12eae` | Telegram code fences render correctly, including inline triple backticks and progress fences |
-| `97051e4194` | Large Telegram video uploads keep their real aspect ratio and get a thumbnail |
-| `2c8e2e02af`, `3e920deab6` | A bare or renamed `custom` provider resolves correctly on gateway cold start |
-| `2d9f116351` | Z.ai/Kimi base_url host matching is anchored, so no substring false positives |
-| `1e1fa5afd3` | Wakes admitted before a restart drain still run |
-| `b5ba0abacb` | Memory "replace" no longer eats sibling facts (new `patch` action) |
+| `a34974768b` | Telegram settles fetched updates before an idle restart (no lost messages) |
+| `ebf8d65d5d`, `4a8e116ccb` | Telegram flood-wait window survives a restart; restart notices aren't replayed |
+| `333080de1f`, `61be353a40` | A capped streamed final is delivered once, not twice |
+| `ffab2797d0`, `cd582ed706` | Every sent message is indexed, so quote-replies keep their text |
+| `c61ac88a9b`, `c486802f10` | Bare URLs and emphasis around them render correctly |
+| `aa0400f06d` | Drafts stream on the first run after the on-demand PTB install |
+| `b8241e3453`, `e8f1dfdb5a` | A custom Telegram `base_url` is parsed correctly |
+| `ce4de3cdc2`, `af9fd6723b` | TTS command provider and per-profile TTS leases fixed |
+| `07846ca542` | A cron run started from a chat keeps that chat's approvals and directory |
+| `99862c9fab` | A typed `openai` provider still owns `api.openai.com` |
 
 ---
 
 ## Config Changes to Review
 
-Run `hermes config get <key>` to see the effective value. New sections relevant here:
+Run `hermes config get <key>` to see the effective value. New or changed defaults relevant here:
 
 | Key | Default | Notes |
 |-----|---------|-------|
-| `approvals.mode` / `approvals.timeout` | `smart` / `300` | Was `manual` / `60` |
-| `approvals.deny` / `approvals.smart_policy` | `[]` / `""` | Hard blocks / guardian instructions |
-| `approvals.destructive_slash_confirm` | `true` | Confirm `/new`, `/reset`, `/undo` |
-| `session_reset` (gateway) | `mode: none` | Was daily + idle reset |
-| `stt.echo_transcripts` | `true` | 🎙️ transcript echo on voice notes |
-| `stt.language` | `en` | `""` = auto-detect (for Chinese voice) |
-| `stt.cloud_trim_silence` | `true` | Needs ffmpeg |
-| `tts.keep_warm_seconds`, `tts.streaming.min_len` | `60`, `20` | Local engines / streaming chunker |
-| `telegram.extra.rich_messages` | `false` | Bot API 10.1 rich formatting |
-| `telegram.extra.dm_topic_auto_transfer` | `false` | `/topic` mode for DMs |
-| `memory.write_approval` | `false` | Ask before memory writes |
-| `memory.provider` | `""` | Built-in only (your setup) |
-| `skills.auto_load` / `skills.create_dir` | `[]` / unset | Pin skills / route created skills |
-| `compression.in_place` | `true` | Single durable session id |
-| `compression.micro_compact` / `idle_compact_after_seconds` | `false` / `0` | Opt-in |
-| `gateway.delivery_ledger` | `true` | Redeliver replies lost to a crash |
-| `gateway.loop_watchdog` | `true` | Exit 75 on wedged loop; launchd relaunches it |
-| `gateway.multiplex_profiles` | `true` | No-op with a single profile |
-| `sessions.auto_prune` | `false` | Asks once when disk runs low |
-| `telemetry.shared_metrics.enabled` / `send` | `false` / `false` | Opt-in; you may see a one-time consent offer |
-| `webapp.enabled` | `false` | Gateway-served web UI |
-| `secrets.*`, `vault.*` | — | 1Password/command secret sources, browser vault |
-| `curator.prune_builtins` | `false` | Bundled skills are no longer auto-archived (`1b8e4c513d`) |
+| `model.provider` / `model.default` | `deepseek` / `deepseek-flash` | Your change (was `custom` / `glm-5.2`) |
+| `agent.clarify_timeout` | `90` | Was 3600 s |
+| `prompt_caching.cache_ttl` | `auto` | 1h for human chats, 5m for cron/subagents |
+| `delegation.max_iterations` | unset (unlimited) | Was 250 |
+| `approvals.unattended_mode` | `deny` | Cron/`-q`/wake turns; also refuses main-branch pushes |
+| `voice.auto_tts` / `voice.auto_tts_mode` | `false` / `all` | Global alternative to `/voice on` |
+| `platforms.telegram.extra.dm_threads` | `per_thread` | `shared` = one session per DM |
+| `platforms.telegram.extra.tls_classic_key_exchange` | `false` | For TLS handshake resets |
+| `platforms.telegram.extra.anchor_multipart_replies` | `false` | Thread split replies |
+| `loops.max_ticks` | `100` | `/loop --forever` ignores it |
+| `skills.index_desc_limit` | — | Skill index description length |
+| `security.redact_phone_numbers` | `false` | Opt-in |
 
-Removed or moved: top-level `max_turns` → `agent.max_turns` (migrated); `browser.backend` dropped in
-v52 (`a9f890f4a6`); fork-only `atlas_memory` section is gone.
-
----
-
-## New Skills
-
-Bundled skills were slimmed in `c49fa88b80`: 15 moved to `optional-skills/`, the six `github-*`
-skills merged into `skills/software-development/github`, and `pdf` absorbed OCR. Your fork skills
-(`skills/app-store/asc`, `skills/social/x-manage`, `skills/email/customer-care`,
-`skills/github/upstream-sync`) are still in the tree.
-
-New bundled skills relevant to this setup:
-- `productivity/docx`, `xlsx`, `pdf` — Office documents (`afb7bf6a5a`)
-- `email/email-inbox-triage` — sits next to `customer-care` / `himalaya` (`ebb242d813`)
-- `research/competitor-news-monitor` (`309c9bbbe9`), `research/grounded-citations` (`43c79cd84a`)
-- `productivity/meeting-action-items` (`8dcebded58`), `weekly-review-planning` (`6eaea9c701`),
-  `product-price-monitor` (`56d9e75db8`)
-- `productivity/box` (`e450b09dd1`)
-
-Notable optional skills (`hermes skills install official/<category>/<skill>`):
-`creative/social-media-content-calendar` (`5cc4c2d30d`), `social-media/reddit-reading` and
-`research/rss-feeds` (`4dc9988f78`, made optional in `abd83ab560`), `web-development/publish-site`
-(`5c57e77541`), `security/unbroker` (`c2828f2b9b`).
-
-Removed for security: `blender-mcp` (upstream compromise, `bdbdfead04`).
+Removed: `prompt_caching.cache_warming`, `sessions.cjk_fts`, `HERMES_CJK_FTS`,
+`HERMES_FTS5_CJK_SO`, `RETAINDB_*` / `BRV_API_KEY`.
